@@ -1,14 +1,19 @@
-// Sales-user management. Runs in the Cloudflare Worker (worker.ts) and in `vite dev` / `vite preview` (vite.config.ts).
+// Sales-user management: a Supabase Edge Function named "sales-users". Single file, so it can be pasted into
+// the dashboard editor. Supabase injects the URL and keys; there is nothing to configure.
 // Lead assignment is not here: it is the assign_leads() SQL function, called straight from the browser.
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
+import { corsHeaders } from 'npm:@supabase/supabase-js@2.119.0/cors'
 
-export interface AdminEnv { VITE_SUPABASE_URL?: string; SUPABASE_SERVICE_ROLE_KEY?: string }
+declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (req: Request) => Promise<Response>): void }
 
 const MANAGER_ROLES = ['owner', 'admin', 'manager']
 const BAN_FOREVER = '876000h'
 
-function getSupabaseAdmin(env: AdminEnv) {
-  const url = env.VITE_SUPABASE_URL, key = env.SUPABASE_SERVICE_ROLE_KEY
+function getSupabaseAdmin() {
+  // New projects get named sb_secret_ keys as JSON; the legacy service_role variable is the fallback.
+  const keys: Record<string, string> = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}')
+  const url = Deno.env.get('SUPABASE_URL')
+  const key = keys.default ?? Object.values(keys)[0] ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   if (!url || !key) throw new Error('Supabase URL or Service Role Key missing in server environment')
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } })
 }
@@ -18,7 +23,7 @@ async function parseBody(req: Request): Promise<any> {
   return data ? JSON.parse(data) : {}
 }
 
-const sendJson = (status: number, body: unknown) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
+const sendJson = (status: number, body: unknown) => Response.json(body, { status, headers: { ...corsHeaders, 'Cache-Control': 'no-store' } })
 
 /** The caller's profile if their bearer token is valid and they are an active manager; otherwise null. */
 async function authorize(sb: SupabaseClient, req: Request) {
@@ -40,16 +45,17 @@ async function setActive(sb: SupabaseClient, id: string, active: boolean) {
   }
 }
 
-export async function handleAdminApi(req: Request, env: AdminEnv): Promise<Response> {
-  const { pathname } = new URL(req.url)
+Deno.serve(async req => {
+  const path = new URL(req.url).pathname.replace(/^.*\/sales-users/, '') // '' or '/<user id>'
   const { method } = req
+  if (method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
-    const sb = getSupabaseAdmin(env)
+    const sb = getSupabaseAdmin()
     const caller = await authorize(sb, req)
     if (!caller) return sendJson(403, { error: 'Managers only' })
 
-    if (pathname === '/api/admin/sales-users' && method === 'GET') {
+    if (path === '' && method === 'GET') {
       // ponytail: one page of 1000 auth users; loop on `page` if the team ever gets that big.
       const { data: authData, error: authErr } = await sb.auth.admin.listUsers({ perPage: 1000 })
       if (authErr) throw authErr
@@ -84,7 +90,7 @@ export async function handleAdminApi(req: Request, env: AdminEnv): Promise<Respo
       return sendJson(200, { users })
     }
 
-    if (pathname === '/api/admin/sales-users' && method === 'POST') {
+    if (path === '' && method === 'POST') {
       const { name, email, password, phone = '', active = true, force_password_change = true } = await parseBody(req)
       if (!email || !password || !name) return sendJson(400, { error: 'Name, email, and password are required' })
 
@@ -108,7 +114,7 @@ export async function handleAdminApi(req: Request, env: AdminEnv): Promise<Respo
       return sendJson(201, { user: { id, email, full_name: name, phone, role: 'sales', active, force_password_change } })
     }
 
-    const idMatch = pathname.match(/^\/api\/admin\/sales-users\/([0-9a-f-]{36})$/)
+    const idMatch = path.match(/^\/([0-9a-f-]{36})$/)
     if (!idMatch) return sendJson(404, { error: 'Endpoint not found' })
     const id = idMatch[1]
     const { data: target } = await sb.from('profiles').select('role').eq('id', id).single()
@@ -146,4 +152,4 @@ export async function handleAdminApi(req: Request, env: AdminEnv): Promise<Respo
     console.error('Admin API error:', err)
     return sendJson(500, { error: err.message || 'Internal server error' })
   }
-}
+})

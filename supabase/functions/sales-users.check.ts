@@ -1,9 +1,15 @@
 // Run with `npm run check`. Supabase is stubbed at fetch, so nothing leaves this machine.
 import assert from 'node:assert/strict'
-import { handleAdminApi } from './adminApi.ts'
+import { registerHooks } from 'node:module'
+
+// Load the Edge Function in Node: resolve npm: imports from node_modules and capture its Deno.serve handler.
+registerHooks({ resolve: (s, ctx, next) => next(s.replace(/^npm:(@supabase\/supabase-js)@[\d.]+/, '$1'), ctx) })
+let handle!: (req: Request) => Promise<Response>
+const env: Record<string, string> = { SUPABASE_URL: 'https://stub.invalid', SUPABASE_SECRET_KEYS: '{"default":"k"}' }
+Object.assign(globalThis, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: typeof handle) => { handle = h } } })
+await import('./sales-users/index.ts')
 
 const ID = '11111111-1111-4111-8111-111111111111'
-const env = { VITE_SUPABASE_URL: 'https://stub.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k' }
 let caller = { id: ID, role: 'owner', active: true, must_change_password: false }
 let targetRole = 'sales'
 let writes: string[] = []
@@ -26,9 +32,9 @@ globalThis.fetch = async (input, init) => {
 
 const call = async (method: string, path = '', body?: object, token = 't') => {
   writes = []
-  const r = await handleAdminApi(new Request(`https://site.invalid/api/admin/sales-users${path}`, {
+  const r = await handle(new Request(`https://site.invalid/sales-users${path}`, {
     method, headers: token ? { authorization: `Bearer ${token}` } : {}, body: body && JSON.stringify(body),
-  }), env)
+  }))
   return { status: r.status, body: await r.json() as any }
 }
 
@@ -61,4 +67,16 @@ targetRole = 'owner'
 assert.equal((await call('PATCH', `/${ID}`, { password: 'x' })).status, 403)
 assert.deepEqual(writes, [])
 
-console.log('adminApi ok')
+// Browser preflight carries no token and must allow the methods the Team page uses.
+const pre = await handle(new Request('https://site.invalid/sales-users', { method: 'OPTIONS' }))
+assert.equal(pre.status, 200)
+assert.match(pre.headers.get('access-control-allow-methods')!, /PATCH.*DELETE/)
+assert.match(pre.headers.get('access-control-allow-headers')!, /authorization.*apikey/)
+
+// Legacy projects have only the service_role variable; with no key at all it fails closed.
+delete env.SUPABASE_SECRET_KEYS
+assert.equal((await call('GET')).status, 500)
+env.SUPABASE_SERVICE_ROLE_KEY = 'k'
+assert.equal((await call('GET')).status, 200)
+
+console.log('sales-users function ok')

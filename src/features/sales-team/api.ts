@@ -29,16 +29,20 @@ export function generateStrongPassword(length = 14): string {
   return [...sets, ...Array(length - sets.length).fill(sets.join(''))].map(pick).join('')
 }
 
-/** Calls the admin API with the signed-in user's token; the server refuses anyone but managers. */
+/** Calls the sales-users Edge Function (supabase/functions) with the signed-in user's token; the server refuses anyone but managers. */
 async function adminFetch(path: string, init: RequestInit = {}) {
   const { data } = await supabase.auth.getSession()
-  const res = await fetch(`/api/admin/sales-users${path}`, {
+  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/sales-users${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` },
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${data.session?.access_token ?? ''}`,
+    },
   })
-  // A 200 that isn't JSON (SPA fallback HTML) is a failure too.
+  // Not JSON is a failure too. Supabase's own errors (401, not deployed) use `message`.
   const body = await res.json().catch(() => ({ error: `Admin API unavailable (HTTP ${res.status}, not JSON)` }))
-  if (!res.ok || body.error) throw new Error(body.error || `Admin API failed (HTTP ${res.status})`)
+  if (!res.ok || body.error) throw new Error(body.error || body.message || `Admin API failed (HTTP ${res.status})`)
   return body
 }
 
