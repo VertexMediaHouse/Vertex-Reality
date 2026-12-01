@@ -64,7 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { live = false; sub.subscription.unsubscribe() }
   }, [qc])
 
-  // Leads arrive from outside this tab (public form, webhooks), so re-pull the mirror whenever the tab regains focus.
+  // Leads arrive from outside this tab (public form), so re-pull the mirror whenever the tab regains focus.
   useEffect(() => {
     const onFocus = () => {
       if (document.visibilityState !== 'visible') return

@@ -102,7 +102,7 @@ export function ok<T>(r: { data: T; error: { message: string } | null }): T {
 export type CaptureResult = { id: string; created: boolean; error?: undefined } | { error: string }
 
 /**
- * The capture_leads RPC: dedupes by phone, logs the activity, books the 99acres call.
+ * The capture_leads RPC: dedupes by phone and logs the activity.
  * Security definer, granted to anon, so the public forms reach it without reading any table.
  */
 export async function captureRemote(rows: object[]): Promise<CaptureResult[]> {

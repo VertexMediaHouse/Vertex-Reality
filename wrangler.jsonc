@@ -1,0 +1,17 @@
+{
+  // Cloudflare Worker that hosts the site. Settings the Worker needs at runtime are NOT in this file:
+  // set VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY as secrets on the Worker in the dashboard.
+  "$schema": "https://unpkg.com/wrangler@4.169.1/config-schema.json",
+  "name": "vertex-reality",
+  "main": "src/server/worker.ts",
+  "compatibility_date": "2026-11-27",
+  // Keep variables that were set in the dashboard.
+  "keep_vars": true,
+  "build": { "command": "npm run build" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/admin/*"]
+  }
+}

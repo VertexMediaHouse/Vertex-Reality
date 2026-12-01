@@ -1,6 +1,6 @@
 // Run: npm run check
 import assert from 'node:assert/strict'
-import { addedByMe, captureLead, entryOf, escalateTickets, findClash, goalProgress, isLost, isOpen, isWon, normalizePhone, overlappingIds, parse99acres, periodRange, slaDue } from './rules.ts'
+import { addedByMe, captureLead, entryOf, escalateTickets, findClash, goalProgress, isLost, isOpen, isWon, normalizePhone, overlappingIds, periodRange, slaDue } from './rules.ts'
 import type { Profile, Tables } from './types.ts'
 
 assert.equal(normalizePhone('098765 43210'), '+919876543210')
@@ -8,12 +8,7 @@ assert.equal(normalizePhone('+91-98765-43210'), '+919876543210')
 assert.equal(normalizePhone('+44 7700 900123'), '+447700900123')
 assert.equal(normalizePhone('12345'), null)
 
-const sms = parse99acres("99acres: Name: Rohan Mehta, Mob: +91 98765 43210. I'm interested in your 4 BHK Sky Villa at Shela.")!
-assert.equal(sms.name, 'Rohan Mehta')
-assert.equal(sms.phone, '+91 98765 43210')
-assert.equal(sms.property_interest, '4 BHK Sky Villa at Shela')
-assert.equal(parse99acres({ Name: 'A', Mobile: '9876543210', lead_id: 'Q1' })?.external_ref, 'Q1')
-assert.equal(parse99acres('no number here'), null)
+const enquiry = { name: 'Rohan Mehta', phone: '+91 98765 43210', source: 'website' as const }
 
 const p = (id: string, role: Profile['role']): Profile => ({ id, role, full_name: id, email: '', phone: '', active: true })
 const owner = p('owner', 'owner')
@@ -32,19 +27,18 @@ assert.ok(!isOpen({ status: 'pl-1-won' }) && !isOpen({ status: 'pl-2-lost' }))
 assert.ok(isWon({ status: 'pl-2-won' }) && !isWon({ status: 'pl-2-lost' }))
 assert.ok(isLost({ status: 'pl-9-lost' }) && !isLost({ status: 'pl-9-won' }))
 
-const first = captureLead(t, sms, null)
+const first = captureLead(t, enquiry, null)
 assert.ok(first.created)
 assert.equal(first.lead.assigned_to, 'owner', 'one desk: everything lands on the owner')
 assert.equal(first.lead.pipeline_id, 'pl-1', 'new enquiries land on the lowest-position pipeline')
 assert.equal(first.lead.status, 'pl-1-new', 'and on that pipeline entry stage')
-assert.equal(t.tasks.length, 1, '99acres lead gets an auto follow-up task')
-assert.equal(t.tasks[0].kind, 'call')
+assert.equal(t.tasks.length, 0, 'capture books no automatic task')
 
-const again = captureLead(t, { ...sms, phone: '9876543210' }, null)
+const again = captureLead(t, { ...enquiry, phone: '9876543210' }, null)
 assert.ok(!again.created, 'same phone, open lead → no duplicate')
 assert.equal(t.leads.length, 1)
 
-// A webhook lead has no actor; one typed in by hand does, which is what "added by me" reads.
+// A public enquiry has no actor; one typed in by hand does, which is what "added by me" reads.
 assert.ok(!addedByMe(t, first.lead.id, 'owner'), 'portal leads are not "added by me"')
 const mine = captureLead(t, { name: 'B', phone: '9999988888', source: 'walk_in' }, owner)
 assert.ok(addedByMe(t, mine.lead.id, 'owner'))

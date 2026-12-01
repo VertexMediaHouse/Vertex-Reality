@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "check": "node src/lib/rules.check.ts && node src/features/leads/importSheet.check.ts"
+    "check": "node src/lib/rules.check.ts && node src/features/leads/importSheet.check.ts && node src/server/adminApi.check.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

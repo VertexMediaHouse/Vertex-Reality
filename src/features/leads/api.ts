@@ -182,7 +182,7 @@ export function useMoveLead() {
   })
 }
 
-/** Server-side capture (capture_leads RPC): dedupes by phone, logs the activity, books the 99acres call. */
+/** Server-side capture (capture_leads RPC): dedupes by phone and logs the activity. */
 async function capture(input: CaptureInput) {
   const [r] = await captureRemote([input])
   if (r.error !== undefined) throw new Error(r.error)
@@ -195,7 +195,7 @@ export function useCreateLead() {
 }
 
 /**
- * Bulk import. Every row takes the same server path as a webhook lead: an existing open lead
+ * Bulk import. Every row takes the same server path as a form lead: an existing open lead
  * is merged, not duplicated. One RPC call for the whole file.
  */
 export function useImportLeads() {

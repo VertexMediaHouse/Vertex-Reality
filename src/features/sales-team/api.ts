@@ -36,7 +36,7 @@ async function adminFetch(path: string, init: RequestInit = {}) {
     ...init,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` },
   })
-  // A 200 that isn't JSON (SPA fallback HTML, PHP warnings) is a failure too.
+  // A 200 that isn't JSON (SPA fallback HTML) is a failure too.
   const body = await res.json().catch(() => ({ error: `Admin API unavailable (HTTP ${res.status}, not JSON)` }))
   if (!res.ok || body.error) throw new Error(body.error || `Admin API failed (HTTP ${res.status})`)
   return body

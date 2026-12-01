@@ -52,11 +52,11 @@ export function useCreateTicket() {
           assigned_to: soleOwner(db)?.id ?? null,
         }).select().single()) as Ticket
       }),
-    onSuccess: async (t) => {
+    onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: ['tickets'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
       // Also file it on the Luxerefy Ticket Google Form. no-cors: Google sends no CORS headers,
-      // so the response is opaque — fire-and-forget like the email below.
+      // so the response is opaque — fire-and-forget.
       fetch(TICKET_FORM, {
         method: 'POST',
         mode: 'no-cors',
@@ -65,13 +65,6 @@ export function useCreateTicket() {
           'entry.120387872': t.description, // Body
         }),
       }).catch(() => {})
-      // Fire-and-forget: a failed email must not undo or block the saved ticket.
-      const { data } = await supabase.auth.getSession()
-      fetch('/api/admin/ticket-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` },
-        body: JSON.stringify({ id: t.id }),
-      }).then(r => { if (!r.ok) r.json().then(b => console.error('Ticket email failed:', b.error)) }, e => console.error('Ticket email failed:', e))
     },
   })
 }

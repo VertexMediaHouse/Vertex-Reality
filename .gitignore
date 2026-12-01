@@ -8,3 +8,4 @@ dist
 public/api/webhooks/config.php
 
 tsconfig.tsbuildinfo
+.wrangler
