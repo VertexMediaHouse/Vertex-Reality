@@ -4,6 +4,7 @@ import { Button, ErrorText, Modal } from '../../components/ui'
 import { inr } from '../../lib/format'
 import type { PropertyCategory, PropertySegment, PropertyStatus } from '../../lib/types'
 import { useImportProperties, type PropertyInput } from './api'
+import { COMMERCIAL_TYPES, LAND, TYPE_KEY } from './commercial'
 
 const MAX_ROWS = 2000
 const PREVIEW = 8
@@ -68,7 +69,9 @@ function parsePropertyRows(rows: SheetRow[]): ParsedPropertyRow[] {
     const areaSqft = parseInt(get(['areasqft', 'sqft', 'carpetarea', 'superbuiltup', 'superbuildup', 'builtup', 'size']).replace(/[^\d]/g, '') || '0', 10)
     const price = money(get(['price', 'cost', 'amount', 'budget', 'value'])) ?? 0
     const segment = parseSegment(get(['segment', 'sector']))
-    const category = parseCategory(get(['category', 'propertytype', 'kind']))
+    const kind = get(['category', 'propertytype', 'kind'])
+    const commercialType = segment === 'commercial' && COMMERCIAL_TYPES.find(t => norm(t) === norm(kind))
+    const category = commercialType ? (commercialType === LAND ? 'plot' : 'apartment') : parseCategory(kind)
     const desc = get(['description', 'details', 'notes', 'overview'])
     const amenitiesRaw = get(['amenities', 'features', 'facilities'])
     const amenities = amenitiesRaw ? amenitiesRaw.split(/[,;\n]+/).map(a => a.trim()).filter(Boolean) : []
@@ -89,7 +92,7 @@ function parsePropertyRows(rows: SheetRow[]): ParsedPropertyRow[] {
       city,
       description: desc,
       amenities,
-      specs: {},
+      specs: commercialType ? { [TYPE_KEY]: commercialType } : {},
       images: [],
       status: 'available' as PropertyStatus,
       is_public: true,

@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router'
-import { BedDouble, CheckCircle2, ChevronLeft, ChevronRight, Info, MapPin, Ruler } from 'lucide-react'
+import { BedDouble, Building2, CheckCircle2, ChevronLeft, ChevronRight, Info, MapPin, Ruler } from 'lucide-react'
 import { Button, Card, ErrorText, Field, inputCls, Loading } from '../../components/ui'
 import { Brand } from '../../components/Layout'
 import { PROPERTY_STATUS_LABEL } from '../../lib/labels'
@@ -8,10 +8,11 @@ import { askingPrice } from '../../lib/format'
 import type { Property } from '../../lib/types'
 import { usePublicProperty, useSubmitEnquiry } from './api'
 import { getAmenityIcon } from './amenities'
+import { commercialTypeOf, LAND } from './commercial'
 
 export function PublicPropertyPage() {
   const { slug = '' } = useParams()
-  const { data, isLoading } = usePublicProperty(slug)
+  const { data, isPending, isError, isFetching, refetch } = usePublicProperty(slug)
   return (
     <div className="min-h-dvh bg-white">
       <header className="border-b border-slate-100">
@@ -20,7 +21,13 @@ export function PublicPropertyPage() {
           <a href="#enquire" className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">Enquire</a>
         </div>
       </header>
-      {isLoading ? <Loading /> : data ? <Listing p={data} /> : (
+      {isPending ? <Loading /> : isError ? (
+        <div className="mx-auto max-w-md px-6 py-32 text-center" role="alert">
+          <h1 className="text-xl font-bold text-slate-900">Couldn't load this property</h1>
+          <p className="mt-2 mb-5 text-slate-500">Check your connection and try again.</p>
+          <Button loading={isFetching} onClick={() => void refetch()}>Try again</Button>
+        </div>
+      ) : data ? <Listing p={data} /> : (
         <div className="mx-auto max-w-md px-6 py-32 text-center">
           <h1 className="text-xl font-bold text-slate-900">This property isn't available</h1>
           <p className="mt-2 text-slate-500">The link may have expired or the listing was taken down. Contact your Vertex Reality advisor for current options.</p>
@@ -107,8 +114,8 @@ function Listing({ p }: { p: Property }) {
             <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">{PROPERTY_STATUS_LABEL[p.status]}</span>
           </div>
           <div className="mt-6 flex flex-wrap gap-3 text-sm font-semibold text-slate-700">
-            <span className="inline-flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2.5 ring-1 ring-slate-200"><BedDouble className="size-4 text-blue-700" /> {p.config}</span>
-            <span className="inline-flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2.5 ring-1 ring-slate-200"><Ruler className="size-4 text-blue-700" /> {p.area_sqft.toLocaleString('en-IN')} {p.specs['Area unit'] ?? 'sq ft'} carpet <InfoTip text={SPEC_INFO['Carpet area']} /></span>
+            <span className="inline-flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2.5 ring-1 ring-slate-200">{p.segment === 'commercial' ? <Building2 className="size-4 text-blue-700" /> : <BedDouble className="size-4 text-blue-700" />} {p.config || commercialTypeOf(p)}</span>
+            <span className="inline-flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2.5 ring-1 ring-slate-200"><Ruler className="size-4 text-blue-700" /> {p.area_sqft.toLocaleString('en-IN')} {p.specs['Area unit'] ?? 'sq ft'} {commercialTypeOf(p) === LAND ? 'plot' : <>carpet <InfoTip text={SPEC_INFO['Carpet area']} /></>}</span>
           </div>
 
           {p.description && <Section title="Overview"><p className="leading-relaxed whitespace-pre-line text-slate-600">{p.description}</p></Section>}

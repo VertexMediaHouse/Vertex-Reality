@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import {
   CalendarDays,
@@ -227,8 +227,11 @@ export function SalesLayout() {
   ]
 
   const handleExitImpersonation = () => {
-    stopImpersonating()
-    nav('/sales-team')
+    // One transition with the navigation, or RequireSales sees the manager on /sales first and redirects to '/'.
+    startTransition(() => {
+      stopImpersonating()
+      nav('/sales-team')
+    })
   }
 
   return (

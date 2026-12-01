@@ -3,9 +3,10 @@ import { Link, useNavigate } from 'react-router'
 import { Activity, ArrowDownRight, ArrowUpRight, Award, Building2, CalendarCheck, CalendarClock, CheckSquare, Eye, LifeBuoy, Target, TrendingUp, UserCheck, Users } from 'lucide-react'
 import { Avatar, Badge, Button, Card, CardHeader, Empty, HeaderLink, Loading, PageHeader, Segmented, inlineInputCls } from '../../components/ui'
 import { useSession, useUser } from '../../lib/session'
-import { CATEGORIES, CATEGORY_LABEL, GOAL_PERIOD_LABEL, LEAD_CUTS, SEGMENTS, SEGMENT_LABEL, TASK_KIND_LABEL, type LeadCut } from '../../lib/labels'
+import { GOAL_PERIOD_LABEL, LEAD_CUTS, SEGMENTS, SEGMENT_LABEL, TASK_KIND_LABEL, type LeadCut } from '../../lib/labels'
 import { inr, shortDate } from '../../lib/format'
-import type { PropertyCategory, PropertySegment } from '../../lib/types'
+import type { PropertySegment } from '../../lib/types'
+import { propertyType, typeOptions } from '../properties/commercial'
 import { ActivityTimeline } from '../leads/ActivityTimeline'
 import { useTasks, isOverdue } from '../tasks/api'
 import { useGoals, periodLabel } from '../goals/api'
@@ -145,7 +146,7 @@ export function DashboardPage() {
   const today = new Date()
   const [cut, setCut] = useState<LeadCut>('')
   const [segment, setSegment] = useState<PropertySegment>('residential')
-  const [selectedCategory, setSelectedCategory] = useState<PropertyCategory | 'all'>('all')
+  const [selectedCategory, setSelectedCategory] = useState('all')
   const [selectedArea, setSelectedArea] = useState<string>('all')
   const [month, setMonth] = useState(today.getMonth())
   const [year, setYear] = useState(today.getFullYear())
@@ -160,7 +161,7 @@ export function DashboardPage() {
   )
   const areas = [...new Set(activeProperties.map(p => p.locality))].sort((a, b) => a.localeCompare(b))
   const displayedProperties = activeProperties
-    .filter(p => selectedCategory === 'all' || p.category === selectedCategory)
+    .filter(p => selectedCategory === 'all' || propertyType(p) === selectedCategory)
     .filter(p => selectedArea === 'all' || !areas.includes(selectedArea) || p.locality === selectedArea)
 
   const live = tasks.filter(t => t.status !== 'cancelled')
@@ -258,14 +259,14 @@ export function DashboardPage() {
               />
               <select
                 value={selectedCategory}
-                onChange={e => setSelectedCategory(e.target.value as PropertyCategory | 'all')}
+                onChange={e => setSelectedCategory(e.target.value)}
                 className={`${inlineInputCls} py-1 text-xs`}
                 aria-label="Filter properties by type"
               >
                 <option value="all">All types</option>
-                {CATEGORIES.map(c => (
-                  <option key={c} value={c}>
-                    {CATEGORY_LABEL[c]}
+                {typeOptions(segment).map(t => (
+                  <option key={t} value={t}>
+                    {t}
                   </option>
                 ))}
               </select>
@@ -296,7 +297,7 @@ export function DashboardPage() {
           ) : (
             <Empty icon={Building2}>
               No active {SEGMENT_LABEL[segment].toLowerCase()} properties
-              {selectedCategory !== 'all' ? ` of type ${CATEGORY_LABEL[selectedCategory].toLowerCase()}` : ''}
+              {selectedCategory !== 'all' ? ` of type ${selectedCategory.toLowerCase()}` : ''}
               {selectedArea !== 'all' ? ` in ${selectedArea}` : ''}.
             </Empty>
           )}

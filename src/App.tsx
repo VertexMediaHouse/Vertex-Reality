@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
-import { useSession } from './lib/session'
+import { SessionProvider, useSession } from './lib/session'
 import { LoginPage } from './features/auth/LoginPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { LeadsPage } from './features/leads/LeadsPage'
@@ -45,11 +45,20 @@ function RequireSales({ children }: { children: ReactNode }) {
   return user && isSales(user) ? children : <Navigate to="/" replace />
 }
 
+/** The public listing stays outside SessionProvider: buyers shouldn't wait for the whole CRM to load. */
 export function App() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
       <Route path="/p/:slug" element={<PublicPropertyPage />} />
+      <Route path="*" element={<SessionProvider><AppRoutes /></SessionProvider>} />
+    </Routes>
+  )
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
       <Route path="/sales-form" element={<SalesFormPage />} />
 
       {/* Admin Protected Area */}

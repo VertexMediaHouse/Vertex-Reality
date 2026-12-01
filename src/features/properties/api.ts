@@ -16,9 +16,9 @@ export const useProperties = () =>
 export const useProperty = (id: string | undefined) =>
   useQuery({ queryKey: ['property', id], enabled: !!id, queryFn: () => respond(db.properties.find(p => p.id === id) ?? null) })
 
-/** Anon RLS: only rows with is_public = true. */
+/** Reads the one row directly: the public page is outside SessionProvider, so the mirror is never loaded there. */
 export const usePublicProperty = (slug: string) =>
-  useQuery({ queryKey: ['public-property', slug], queryFn: () => respond(db.properties.find(p => p.slug === slug && p.is_public) ?? null) })
+  useQuery({ queryKey: ['public-property', slug], retry: 1 /* supabase-js already retries network errors */, queryFn: async () => ok(await supabase.from('properties').select('*').eq('slug', slug).eq('is_public', true).maybeSingle()) as Property | null })
 
 /** slug is unique, so a repeated title gets -2, -3 ... appended. */
 function nextSlug(title: string, locality: string) {

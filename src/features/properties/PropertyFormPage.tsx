@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AirVent, Bath, Building2, Car, Dumbbell, ExternalLink, Fence, Flower2, Gamepad2, Heart, Heater, Key, Leaf, Lightbulb, Lock, ParkingCircle, ShieldCheck, Sparkles, Trash2, TreePine, Umbrella, UtensilsCrossed, Waves, Wifi, Wind, Zap } from 'lucide-react'
 import { Button, buttonCls, Card, CardHeader, Empty, ErrorText, Field, inputCls, Loading, PageHeader } from '../../components/ui'
@@ -9,6 +9,8 @@ import { inr } from '../../lib/format'
 import type { Property, PropertyCategory, PropertySegment, PropertyStatus } from '../../lib/types'
 import { shareUrl, useDeleteProperty, useProperty, useSaveProperty } from './api'
 import { CopyLinkButton } from './PropertiesPage'
+import { COMMERCIAL_AMENITIES, type AmenityIcon } from './amenities'
+import { COMMERCIAL_GROUPS, COMMERCIAL_TYPES, commercialKeys, commercialTypeOf, decodeSpec, encodeSpec, isNumericSpec, LAND, TYPE_KEY, type SpecField } from './commercial'
 import { DocumentsPanel } from '../documents/DocumentParts'
 
 export function PropertyFormPage() {
@@ -51,7 +53,7 @@ const AMENITIES = [
   { key: 'Cross ventilation', icon: Wind },
 ] as const
 
-function AmenityPicker({ initial }: { initial: string[] }) {
+function AmenityPicker({ initial, options }: { initial: string[]; options: readonly { key: string; icon: AmenityIcon }[] }) {
   const [selected, setSelected] = useState<Set<string>>(new Set(initial))
   const [custom, setCustom] = useState('')
   const toggle = (k: string) => setSelected(s => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n })
@@ -60,12 +62,12 @@ function AmenityPicker({ initial }: { initial: string[] }) {
     <Field label="Amenities" hint={`${selected.size} selected — tap to toggle`}>
       <input type="hidden" name="amenities" value={[...selected].join(', ')} />
       <div className="flex flex-wrap gap-1.5 rounded-lg bg-white p-2 shadow-soft ring-1 ring-slate-200/80">
-        {AMENITIES.map(({ key, icon: I }) => (
+        {options.map(({ key, icon: I }) => (
           <button key={key} type="button" onClick={() => toggle(key)} className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${selected.has(key) ? 'bg-blue-600 text-white' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}>
             <I className="size-3.5" /> {key}
           </button>
         ))}
-        {[...selected].filter(s => !AMENITIES.some(a => a.key === s)).map(s => (
+        {[...selected].filter(s => !options.some(a => a.key === s)).map(s => (
           <button key={s} type="button" onClick={() => toggle(s)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white">
             {s}
           </button>
@@ -92,6 +94,38 @@ function readFiles(files: FileList): Promise<string[]> {
 /** Spec keys owned by structured form fields; kept out of the free-form specs textarea. */
 const STRUCTURED_SPECS = ['Area unit', 'Built-up area', 'Super built-up area', 'Furnishing', 'Other rooms', 'Covered parking', 'Open parking', 'Total floors', 'On floor', 'Duplex', 'Availability', 'Price negotiable', 'Brokerage', 'Brokerage negotiable', 'Video']
 const OTHER_ROOMS = ['Pooja Room', 'Study Room', 'Servant Room', 'Store Room']
+/** The STRUCTURED_SPECS that only the residential card asks for. */
+const RESIDENTIAL_ONLY = ['Furnishing', 'Other rooms', 'Covered parking', 'Open parking', 'Total floors', 'On floor', 'Duplex', 'Availability']
+
+/** Spec keys the form has inputs for; the rest stay in the free-form box so they are never dropped. */
+const ownedSpecs = (commercial: boolean, type: string) =>
+  commercial
+    ? [...STRUCTURED_SPECS.filter(k => ![...RESIDENTIAL_ONLY, 'Built-up area', ...(type === LAND ? ['Super built-up area'] : [])].includes(k)), ...commercialKeys(type)]
+    : STRUCTURED_SPECS
+
+const specName = (f: SpecField) => `spec:${f.key}`
+
+function SpecInput({ f, saved }: { f: SpecField; saved: string }) {
+  const value = decodeSpec(f, saved)
+  const common = { name: specName(f), defaultValue: value, className: inputCls }
+  if (f.kind === 'select') {
+    // A value saved before this list existed stays selectable instead of being silently cleared.
+    return <Field label={f.key}><select {...common}>{[...new Set(['', ...f.options!, value])].map(v => <option key={v} value={v}>{v || '—'}</option>)}</select></Field>
+  }
+  return (
+    <Field label={f.prefix || f.unit ? `${f.key} (${[f.prefix, f.unit].filter(Boolean).join(' ')})` : f.key}>
+      {isNumericSpec(f, value) ? <input {...common} type="number" min="0" step="any" /> : <input {...common} placeholder={f.placeholder} />}
+    </Field>
+  )
+}
+
+/**
+ * Fields for one segment or type. Hidden ones stay mounted but disabled: they keep what was typed
+ * if the user switches back, and FormData and validation skip them.
+ */
+function Only({ when, className = 'min-w-0', children }: { when: boolean; className?: string; children: ReactNode }) {
+  return <fieldset disabled={!when} hidden={!when} className={className}>{children}</fieldset>
+}
 
 function PropertyForm({ initial }: { initial: Property | null }) {
   const user = useUser()
@@ -102,6 +136,10 @@ function PropertyForm({ initial }: { initial: Property | null }) {
   const [price, setPrice] = useState(initial ? String(initial.price / 1e7) : '')
   const sp = (k: string) => initial?.specs[k] ?? ''
   const spNum = (k: string) => sp(k).replace(/[^\d.]/g, '')
+  const [segment, setSegment] = useState<PropertySegment>(initial?.segment ?? 'residential')
+  const [commercialType, setCommercialType] = useState(commercialTypeOf(initial))
+  const commercial = segment === 'commercial'
+  const land = commercial && commercialType === LAND
   const [areaUnit, setAreaUnit] = useState(initial?.specs['Area unit'] === 'sq yd' ? 'sq yd' : 'sq ft')
   const [brokerageType, setBrokerageType] = useState(!initial?.specs['Brokerage'] ? '' : initial.specs['Brokerage'].includes('%') ? 'percent' : 'fixed')
   const handleFiles = async (files: FileList | null) => {
@@ -131,12 +169,16 @@ function PropertyForm({ initial }: { initial: Property | null }) {
     set('Brokerage', s('brokerage_amount') && (s('brokerage_type') === 'percent' ? `${s('brokerage_amount')}% of price` : `₹${s('brokerage_amount')}`))
     if (f.get('brokerage_negotiable') === 'on') structured['Brokerage negotiable'] = 'Yes'
     set('Video', s('video'))
+    if (commercial) {
+      set(TYPE_KEY, commercialType)
+      for (const f of COMMERCIAL_GROUPS.filter(g => g.types.includes(commercialType)).flatMap(g => g.fields)) set(f.key, encodeSpec(f, s(specName(f))))
+    }
     save.mutate(
       {
         id: initial?.id,
         input: {
           title: s('title'), project: s('project'), config: s('config'), area_sqft: Number(s('area_sqft')) || 0, price: Math.round(Number(price) * 1e7) || 0,
-          segment: s('segment') as PropertySegment, category: s('category') as PropertyCategory,
+          segment, category: commercial ? (land ? 'plot' : 'apartment') : s('category') as PropertyCategory,
           locality: s('locality'), city: s('city') || 'Ahmedabad', description: s('description'),
           amenities: s('amenities').split(',').map(a => a.trim()).filter(Boolean),
           specs: { ...Object.fromEntries(lines(s('specs')).filter(l => l.includes(':')).map(l => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()])), ...structured },
@@ -171,17 +213,27 @@ function PropertyForm({ initial }: { initial: Property | null }) {
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               <Field label="Title *" className="sm:col-span-2"><input name="title" required defaultValue={initial?.title} className={inputCls} placeholder="Aurelia Sky Villa" /></Field>
               <Field label="Segment" hint="Drives the dashboard split">
-                <select name="segment" defaultValue={initial?.segment ?? 'residential'} className={inputCls}>
+                <select value={segment} onChange={e => setSegment(e.target.value as PropertySegment)} className={inputCls}>
                   {SEGMENTS.map(v => <option key={v} value={v}>{SEGMENT_LABEL[v]}</option>)}
                 </select>
               </Field>
-              <Field label="Type" hint="Counted per locality on the dashboard">
-                <select name="category" defaultValue={initial?.category ?? 'apartment'} className={inputCls}>
-                  {CATEGORIES.map(v => <option key={v} value={v}>{CATEGORY_LABEL[v]}</option>)}
-                </select>
-              </Field>
-              <Field label="Project / society"><input name="project" defaultValue={initial?.project} className={inputCls} /></Field>
-              <Field label="Configuration"><input name="config" defaultValue={initial?.config} className={inputCls} placeholder="4 BHK Penthouse" /></Field>
+              <Only when={!commercial}>
+                <Field label="Type" hint="Counted per locality on the dashboard">
+                  <select name="category" defaultValue={initial?.category ?? 'apartment'} className={inputCls}>
+                    {CATEGORIES.map(v => <option key={v} value={v}>{CATEGORY_LABEL[v]}</option>)}
+                  </select>
+                </Field>
+              </Only>
+              <Only when={commercial}>
+                <Field label="Commercial type *" hint="Decides which details are asked for below">
+                  <select required value={commercialType} onChange={e => setCommercialType(e.target.value)} className={inputCls}>
+                    <option value="">Select a type</option>
+                    {COMMERCIAL_TYPES.map(v => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </Field>
+              </Only>
+              <Field label={commercial ? 'Project / building' : 'Project / society'}><input name="project" defaultValue={initial?.project} className={inputCls} /></Field>
+              <Field label="Configuration"><input name="config" defaultValue={initial?.config} className={inputCls} placeholder={commercial ? (land ? 'Corner commercial plot' : 'Full office floor') : '4 BHK Penthouse'} /></Field>
               <Field label="Price (₹ Cr)" hint={Number(price) > 0 ? inr(Number(price) * 1e7) : undefined}><input type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} className={inputCls} /></Field>
               <Field label="Area unit">
                 <select value={areaUnit} onChange={e => setAreaUnit(e.target.value)} className={inputCls}>
@@ -189,9 +241,9 @@ function PropertyForm({ initial }: { initial: Property | null }) {
                   <option value="sq yd">Sq. yards</option>
                 </select>
               </Field>
-              <Field label={`Carpet area (${areaUnit})`}><input name="area_sqft" type="number" min="0" defaultValue={initial?.area_sqft} className={inputCls} /></Field>
-              <Field label={`Built-up area (${areaUnit})`}><input name="builtup" type="number" min="0" defaultValue={spNum('Built-up area')} className={inputCls} /></Field>
-              <Field label={`Super built-up area (${areaUnit})`}><input name="super_builtup" type="number" min="0" defaultValue={spNum('Super built-up area')} className={inputCls} /></Field>
+              <Field label={`${land ? 'Plot' : 'Carpet'} area (${areaUnit})`}><input name="area_sqft" type="number" min="0" defaultValue={initial?.area_sqft} className={inputCls} /></Field>
+              <Only when={!commercial}><Field label={`Built-up area (${areaUnit})`}><input name="builtup" type="number" min="0" defaultValue={spNum('Built-up area')} className={inputCls} /></Field></Only>
+              <Only when={!land}><Field label={`Super built-up area (${areaUnit})`}><input name="super_builtup" type="number" min="0" defaultValue={spNum('Super built-up area')} className={inputCls} /></Field></Only>
               <Field label="Locality"><input name="locality" defaultValue={initial?.locality} className={inputCls} placeholder="Shela" /></Field>
               <Field label="City"><input name="city" defaultValue={initial?.city ?? 'Ahmedabad'} className={inputCls} /></Field>
               <div className="space-y-4 rounded-lg bg-slate-50 p-4 sm:col-span-2">
@@ -218,6 +270,22 @@ function PropertyForm({ initial }: { initial: Property | null }) {
               </div>
             </div>
           </Card>
+          {commercial && !commercialType && (
+            <Card><Empty icon={Building2}>Select a commercial type above to see its details.</Empty></Card>
+          )}
+          <Only when={commercial && !!commercialType}>
+            <Card>
+              <CardHeader title="Property details" />
+              <div className="grid gap-4 p-5 sm:grid-cols-2">
+                {COMMERCIAL_GROUPS.map((g, i) => (
+                  <Only key={i} when={g.types.includes(commercialType)} className="contents">
+                    {g.fields.map(f => <SpecInput key={f.key} f={f} saved={sp(f.key)} />)}
+                  </Only>
+                ))}
+              </div>
+            </Card>
+          </Only>
+          <Only when={!commercial}>
           <Card>
             <CardHeader title="Property details" />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
@@ -249,13 +317,15 @@ function PropertyForm({ initial }: { initial: Property | null }) {
               </label>
             </div>
           </Card>
+          </Only>
           <Card>
             <CardHeader title="Description & amenities" />
             <div className="space-y-4 p-5">
               <Field label="Description"><textarea name="description" rows={4} defaultValue={initial?.description} className={inputCls} /></Field>
-              <AmenityPicker initial={initial?.amenities ?? []} />
+              <Only when={!commercial}><AmenityPicker initial={initial?.amenities ?? []} options={AMENITIES} /></Only>
+              <Only when={commercial}><AmenityPicker initial={initial?.amenities ?? []} options={COMMERCIAL_AMENITIES} /></Only>
               <Field label="Specifications" hint="One per line, as Label: value">
-                <textarea name="specs" rows={5} defaultValue={Object.entries(initial?.specs ?? {}).filter(([k]) => !STRUCTURED_SPECS.includes(k)).map(([k, v]) => `${k}: ${v}`).join('\n')} className={`${inputCls} font-mono text-xs`} placeholder={'Facing: East\nAge of property: 2 years'} />
+                <textarea name="specs" rows={5} defaultValue={Object.entries(initial?.specs ?? {}).filter(([k]) => !ownedSpecs(initial?.segment === 'commercial', commercialTypeOf(initial)).includes(k)).map(([k, v]) => `${k}: ${v}`).join('\n')} className={`${inputCls} font-mono text-xs`} placeholder={'Facing: East\nAge of property: 2 years'} />
               </Field>
             </div>
           </Card>

@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Building2, Check, Download, ExternalLink, ImageOff, Link2, Plus, Share2, Upload } from 'lucide-react'
 import { Badge, Button, buttonCls, Card, Empty, Loading, PageHeader, SearchBox, Segmented, Tabs, inlineInputCls } from '../../components/ui'
-import { CATEGORIES, CATEGORY_LABEL, PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, SEGMENTS, SEGMENT_LABEL } from '../../lib/labels'
+import { PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, SEGMENTS, SEGMENT_LABEL } from '../../lib/labels'
 import { askingPrice, propertyFacts } from '../../lib/format'
-import type { Property, PropertyCategory, PropertySegment, PropertyStatus } from '../../lib/types'
+import type { Property, PropertySegment, PropertyStatus } from '../../lib/types'
 import { shareUrl, useProperties } from './api'
+import { propertyType, typeOptions } from './commercial'
 import { ImportPropertiesModal } from './ImportPropertiesModal'
 import { ShareCatalogueModal } from './ShareCatalogueModal'
 
@@ -27,7 +28,7 @@ async function exportProperties(rows: Property[]) {
   const XLSX = await import('xlsx')
   const data = rows.map(p => ({
     Title: p.title, Project: p.project, Configuration: p.config, 'Area (sq ft)': p.area_sqft,
-    'Price (₹)': p.price, Segment: SEGMENT_LABEL[p.segment], Type: CATEGORY_LABEL[p.category],
+    'Price (₹)': p.price, Segment: SEGMENT_LABEL[p.segment], Type: propertyType(p),
     Locality: p.locality, City: p.city, Status: PROPERTY_STATUS_LABEL[p.status],
     Amenities: p.amenities.join(', '), Public: p.is_public ? 'Yes' : 'No',
   }))
@@ -43,7 +44,7 @@ export function PropertiesPage() {
   const { data } = useProperties()
   const [status, setStatus] = useState<PropertyStatus | 'all'>('all')
   const [segment, setSegment] = useState<PropertySegment>('residential')
-  const [category, setCategory] = useState<PropertyCategory | 'all'>('all')
+  const [category, setCategory] = useState('all')
   const [showSold, setShowSold] = useState(false)
   const [q, setQ] = useState('')
   const [importOpen, setImportOpen] = useState(false)
@@ -54,7 +55,7 @@ export function PropertiesPage() {
   const needle = q.toLowerCase()
   const base = data
     .filter(p => p.segment === segment)
-    .filter(p => category === 'all' || p.category === category)
+    .filter(p => category === 'all' || propertyType(p) === category)
     .filter(p => showSold || p.status !== 'sold')
     .filter(p => !needle || [p.title, p.locality, p.config, p.project].some(v => v.toLowerCase().includes(needle)))
   const rows = status === 'all' ? base : base.filter(p => p.status === status)
@@ -86,13 +87,13 @@ export function PropertiesPage() {
         />
         <select
           value={category}
-          onChange={e => setCategory(e.target.value as PropertyCategory | 'all')}
+          onChange={e => setCategory(e.target.value)}
           className={inlineInputCls}
           aria-label="Filter properties by type"
         >
           <option value="all">All types</option>
-          {CATEGORIES.map(c => (
-            <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
+          {typeOptions(segment).map(t => (
+            <option key={t} value={t}>{t}</option>
           ))}
         </select>
         <SearchBox value={q} onChange={setQ} placeholder="Search title, locality, BHK" label="Search properties" className="w-full sm:w-72" />
@@ -137,7 +138,7 @@ export function PropertyCard({ p }: { p: Property }) {
             <p className="shrink-0 text-sm font-semibold text-slate-900">{askingPrice(p.price)}</p>
           </div>
           <p className="mt-0.5 truncate text-xs text-slate-500">{propertyFacts(p)}</p>
-          <p className="mt-0.5 text-xs text-slate-400">{CATEGORY_LABEL[p.category]}</p>
+          <p className="mt-0.5 text-xs text-slate-400">{propertyType(p)}</p>
         </div>
       </Link>
       <div className="flex divide-x divide-slate-100 border-t border-slate-100 text-xs font-medium">

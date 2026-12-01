@@ -8,6 +8,8 @@ export const uid = () => crypto.randomUUID()
 export const isAdmin = (u: Pick<Profile, 'role'>) => u.role === 'owner' || u.role === 'admin'
 export const isManager = (u: Pick<Profile, 'role'>) => u.role === 'owner' || u.role === 'admin' || u.role === 'manager'
 export const isSales = (u: Pick<Profile, 'role'>) => u.role === 'sales'
+/** '/sales' and below. Not '/sales-team' (admin) or '/sales-form' (public). */
+export const inSalesArea = (path: string) => path === '/sales' || path.startsWith('/sales/')
 export const canSeeLead = (u: Profile, l: Pick<Lead, 'assigned_to'>) => isManager(u) || l.assigned_to === u.id
 
 // Every pipeline gets the same three reserved stages, so their ids are derivable from the

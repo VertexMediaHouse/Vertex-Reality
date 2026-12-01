@@ -8,6 +8,7 @@ import {
   Car,
   Dumbbell,
   Fence,
+  Flame,
   Flower2,
   Gamepad2,
   Heart,
@@ -20,6 +21,7 @@ import {
   ShieldCheck,
   Sparkles,
   TreePine,
+  Truck,
   Umbrella,
   UtensilsCrossed,
   Waves,
@@ -66,9 +68,23 @@ export const AMENITIES: { key: string; icon: AmenityIcon }[] = [
   { key: '24×7 security', icon: ShieldCheck },
 ]
 
+/** What the form offers for commercial listings. */
+export const COMMERCIAL_AMENITIES: { key: string; icon: AmenityIcon }[] = [
+  { key: 'Power backup', icon: Zap },
+  { key: 'Central air conditioning', icon: AirVent },
+  { key: 'Lift', icon: Building2 },
+  { key: '24×7 security', icon: ShieldCheck },
+  { key: 'CCTV', icon: Lock },
+  { key: 'Fire safety', icon: Flame },
+  { key: 'Visitor parking', icon: ParkingCircle },
+  { key: 'Loading / unloading bay', icon: Truck },
+  { key: 'Reception lobby', icon: Bell },
+  { key: 'Cafeteria / food court', icon: UtensilsCrossed },
+]
+
 export function getAmenityIcon(name: string): AmenityIcon {
   const norm = name.trim().toLowerCase()
-  const exact = AMENITIES.find(a => a.key.toLowerCase() === norm)
+  const exact = [...AMENITIES, ...COMMERCIAL_AMENITIES].find(a => a.key.toLowerCase() === norm)
   if (exact) return exact.icon
 
   // Fallback matching by keyword

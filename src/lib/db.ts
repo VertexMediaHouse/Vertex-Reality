@@ -16,10 +16,17 @@ const TABLES = Object.keys(db) as (keyof Tables)[]
 /** Pull every readable row into the mirror. Throws on a real failure (bad key, project down). */
 /** Per-table request counter: a slow, older read must not overwrite a newer one that landed first. */
 const seq: Partial<Record<keyof Tables, number>> = {}
+/** Tables filled at least once. A first load is always kept, or a superseded one would leave the app reading an empty mirror. */
+const landed = new Set<keyof Tables>()
 export async function refresh(tables: readonly (keyof Tables)[] = TABLES) {
   const mine = tables.map(t => (seq[t] = (seq[t] ?? 0) + 1))
   const results = await Promise.all(tables.map(selectAll))
-  results.forEach((rows, i) => { if (seq[tables[i]] === mine[i]) (db[tables[i]] as unknown[]) = rows })
+  results.forEach((rows, i) => {
+    const t = tables[i]
+    if (seq[t] !== mine[i] && landed.has(t)) return
+    landed.add(t)
+    ;(db[t] as unknown[]) = rows
+  })
 }
 
 /** Tables named in supabase.from() since the last take(), so a write re-pulls only what it touched. */

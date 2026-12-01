@@ -1,12 +1,16 @@
 // Run: npm run check
 import assert from 'node:assert/strict'
-import { addedByMe, captureLead, entryOf, escalateTickets, findClash, goalProgress, isLost, isOpen, isWon, normalizePhone, overlappingIds, periodRange, slaDue } from './rules.ts'
+import { addedByMe, captureLead, entryOf, escalateTickets, findClash, goalProgress, inSalesArea, isLost, isOpen, isWon, normalizePhone, overlappingIds, periodRange, slaDue } from './rules.ts'
 import type { Profile, Tables } from './types.ts'
 
 assert.equal(normalizePhone('098765 43210'), '+919876543210')
 assert.equal(normalizePhone('+91-98765-43210'), '+919876543210')
 assert.equal(normalizePhone('+44 7700 900123'), '+447700900123')
 assert.equal(normalizePhone('12345'), null)
+
+// A manager's "View as" applies only here, so an admin page must never read as the sales area.
+assert.ok(inSalesArea('/sales') && inSalesArea('/sales/') && inSalesArea('/sales/leads/1'))
+assert.ok(!['/', '/leads', '/sales-team', '/sales-team/1', '/sales-form'].some(inSalesArea))
 
 const enquiry = { name: 'Rohan Mehta', phone: '+91 98765 43210', source: 'website' as const }
 

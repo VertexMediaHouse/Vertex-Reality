@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router'
 import { supabase } from './supabase'
 import { db, refresh } from './db'
-import { isManager } from './rules'
+import { inSalesArea, isManager } from './rules'
 import type { Profile } from './types'
 
 interface Ctx {
@@ -38,6 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [profiles, setProfiles] = useState<Profile[]>(db.profiles)
   const qc = useQueryClient()
+  const { pathname } = useLocation()
 
   useEffect(() => {
     let live = true
@@ -51,12 +52,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
       setReady(true)
     }
-    supabase.auth.getSession().then(async ({ data, error }) => {
+    supabase.auth.getSession().then(async ({ error }) => {
       // A stale saved session (revoked, password changed, user deleted) makes the token refresh 400.
       // Drop it locally so the next load starts clean at the login screen instead of retrying it.
       if (error) await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
-      void sync(error ? null : data.session?.user.id ?? null)
     })
+    // Fires INITIAL_SESSION on subscribe, signed in or not, so this does the first load too.
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) void sync(session.user.id)
       else { qc.clear(); void sync(null) }
@@ -78,7 +79,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const actualUser = profiles.find(p => p.id === userId && p.active) ?? null
   // The database enforces this flag too (my_role() is NULL until the password changes).
   const mustChangePassword = !!actualUser?.must_change_password
-  const impersonatedUser = actualUser && isManager(actualUser)
+  // Tied to the URL, so leaving the sales area any way (Back, a link, a typed address) restores the real user.
+  const impersonatedUser = actualUser && isManager(actualUser) && inSalesArea(pathname)
     ? profiles.find(p => p.id === impersonatedId && p.active && p.role === 'sales') ?? null
     : null
   const effectiveUser = impersonatedUser ?? actualUser
@@ -147,4 +149,4 @@ export const useSession = () => useContext(SessionCtx)!
 export const useUser = () => useSession().user!
 
 /** Route prefix of the area the page is rendered in: '/sales' for the sales module, '' for admin. */
-export const useBase = () => (useLocation().pathname.startsWith('/sales') ? '/sales' : '')
+export const useBase = () => (inSalesArea(useLocation().pathname) ? '/sales' : '')
