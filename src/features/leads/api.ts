@@ -3,6 +3,7 @@ import { captureRemote, db, notify, ok, respond, saved, write } from '../../lib/
 import { supabase } from '../../lib/supabase'
 import { canSeeLead, findClash, isManager, isLost, isOpen, isWon, normalizePhone, uid, type CaptureInput } from '../../lib/rules'
 import { useUser } from '../../lib/session'
+import { deleteWithFiles } from '../documents/api'
 import { stage, stageLabel } from '../../lib/stages'
 import { dateTime } from '../../lib/format'
 import { TASK_KIND_LABEL } from '../../lib/labels'
@@ -221,7 +222,7 @@ export function useDeleteLead() {
         notify()
         try {
           // activities, tasks, documents and tickets all hang off leads with on delete cascade / set null.
-          saved(await supabase.from('leads').delete().eq('id', id).select('id'))
+          await deleteWithFiles([id], async () => saved(await supabase.from('leads').delete().eq('id', id).select('id')))
           return l
         } catch (err) {
           // Rollback on network failure
@@ -245,7 +246,7 @@ export function useDeleteLeads() {
         db.leads = db.leads.filter(l => !ids.includes(l.id))
         notify()
         try {
-          ok(await supabase.from('leads').delete().in('id', ids))
+          await deleteWithFiles(ids, async () => ok(await supabase.from('leads').delete().in('id', ids)))
         } catch (err) {
           // Rollback on failure
           db.leads.push(...removed)

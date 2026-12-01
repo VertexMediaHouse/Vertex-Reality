@@ -5,6 +5,7 @@ import { canSeeLead, isManager, normalizePhone } from '../../lib/rules'
 import { useUser } from '../../lib/session'
 import type { Contact, Profile } from '../../lib/types'
 import { activityFeed } from '../leads/api'
+import { deleteWithFiles } from '../documents/api'
 
 export type ContactInput = Pick<Contact, 'name' | 'phone' | 'email' | 'kind'>
 
@@ -64,8 +65,10 @@ export function useDeleteContact() {
         notify()
         try {
           // RLS denial deletes 0 rows without an error, so check what came back.
-          if (!ok(await supabase.from('contacts').delete().eq('id', id).select('id'))?.length)
-            throw new Error('You can only delete contacts you added that have no leads owned by someone else')
+          await deleteWithFiles(db.leads.filter(l => l.contact_id === id).map(l => l.id), async () => {
+            if (!ok(await supabase.from('contacts').delete().eq('id', id).select('id'))?.length)
+              throw new Error('You can only delete contacts you added that have no leads owned by someone else')
+          })
         } catch (err) {
           db.contacts.unshift(c)
           notify()

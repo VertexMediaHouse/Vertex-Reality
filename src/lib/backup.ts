@@ -1,6 +1,7 @@
 // Weekly snapshots of the record store, kept in this browser's IndexedDB (localStorage is far too
 // small for several copies). Restoring one writes it back to Supabase.
 import { db, replaceAll } from './db'
+import { supabase } from './supabase'
 import { deleteFile, getFile, listFiles, putFile } from './mock/files'
 import type { Tables } from './types'
 
@@ -17,7 +18,7 @@ const REQUIRED = [
 /** Exported and restored when present. Older backups predate these, so they are optional. */
 export const TABLES = [...REQUIRED, 'doc_folders', 'goals'] as const
 
-export interface BackupFile { version: number; taken_at: string; tables: Tables }
+export interface BackupFile { version: number; taken_at: string; tables: Tables; files?: Record<string, string> }
 
 export const GOOGLE_SHEET_URL =
   (import.meta.env.VITE_GOOGLE_SHEET_URL as string | undefined) ||
@@ -101,7 +102,7 @@ function send(blob: Blob, name: string) {
   a.href = url
   a.download = name
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 60_000) // a large file is still being read after click()
 }
 
 export async function downloadBackup(key: string) {
@@ -110,11 +111,49 @@ export async function downloadBackup(key: string) {
   send(blob, `vertex-reality-backup-${takenAt(key).slice(0, 10)}.json`)
 }
 
-export const downloadNow = () =>
-  send(
-    new Blob([JSON.stringify({ version: 3, taken_at: new Date().toISOString(), tables: db } satisfies BackupFile)], { type: 'application/json' }),
-    `vertex-reality-backup-${new Date().toISOString().slice(0, 10)}.json`,
-  )
+const dataUrl = (b: Blob) => new Promise<string>((resolve, reject) => {
+  const r = new FileReader()
+  r.onload = () => resolve(r.result as string)
+  r.onerror = () => reject(r.error)
+  r.readAsDataURL(b)
+})
+
+/**
+ * ponytail: restore parses the JSON as one string, which browsers cap near 512 MB. Base64 adds a third,
+ * so file contents stop here. Move to a zip if the library outgrows it.
+ */
+const MAX_FILES = 300 * 1024 * 1024
+
+/** Every record plus the uploaded document files. Returns the names of files that could not be included. */
+export async function downloadNow() {
+  const taken_at = new Date().toISOString()
+  const docs = [...db.documents]
+  const parts: BlobPart[] = [JSON.stringify({ version: 3, taken_at, tables: db } satisfies BackupFile).slice(0, -1), ',"files":{']
+  const skipped: string[] = []
+  let total = 0, sep = ''
+  for (const d of docs) {
+    const { data } = await supabase.storage.from('documents').download(d.storage_path)
+    if (!data || total + data.size > MAX_FILES) { skipped.push(d.name); continue }
+    total += data.size
+    // Each part is its own Blob, so the whole backup never has to fit in one string here.
+    parts.push(new Blob([`${sep}${JSON.stringify(d.storage_path)}:${JSON.stringify(await dataUrl(data))}`]))
+    sep = ','
+  }
+  send(new Blob([...parts, '}}'], { type: 'application/json' }), `vertex-reality-backup-${taken_at.slice(0, 10)}.json`)
+  return skipped
+}
+
+/** Put back files the backup holds and storage has lost. A file still there is left alone. */
+async function restoreFiles(files: unknown, docs: Tables['documents']) {
+  if (!files || typeof files !== 'object') return
+  for (const d of docs) {
+    const url = (files as Record<string, unknown>)[d.storage_path]
+    if (typeof url !== 'string' || !url.startsWith('data:')) continue
+    const blob = await (await fetch(url)).blob()
+    const { error } = await supabase.storage.from('documents').upload(d.storage_path, blob, { contentType: d.mime || 'application/octet-stream' })
+    if (error && !/already exists/i.test(error.message)) throw new Error(`Nothing was replaced. Could not restore the file ${d.name}: ${error.message}`)
+  }
+}
 
 export async function downloadExcelBackup() {
   const XLSX = await import('xlsx')
@@ -256,5 +295,7 @@ export async function restoreBackup(file: File, userId: string) {
   if (missing.length) throw new Error(`This backup is missing ${missing.join(', ')}, so it cannot be restored.`)
   if (!(tables.pipelines as unknown[]).length) throw new Error('This backup has no pipelines in it.')
 
+  // Files first: if one fails, the records have not been touched yet.
+  await restoreFiles((parsed as Partial<BackupFile>).files, tables.documents as Tables['documents'])
   return applyRestore(tables as Partial<Tables>, userId)
 }

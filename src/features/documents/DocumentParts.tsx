@@ -52,7 +52,9 @@ function UploadForm({ onDone, leadId, propertyId, defaultFolderId }: { onDone: (
   const { data: leads = [] } = useLeads()
   const { data: properties = [] } = useProperties()
   const fixed = !!(leadId || propertyId)
-  const [chosenFolderId, setChosenFolderId] = useState<string>(defaultFolderId ?? (allFolders[0]?.id ?? ''))
+  const [pickedFolderId, setChosenFolderId] = useState(defaultFolderId)
+  // Worked out on every render: the folders may arrive after the form opens.
+  const chosenFolderId = pickedFolderId ?? allFolders[0]?.id ?? ''
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()

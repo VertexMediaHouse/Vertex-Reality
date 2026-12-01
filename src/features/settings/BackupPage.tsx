@@ -54,6 +54,12 @@ export function BackupPage() {
     setSuccess(`Google Sheet updated${leads !== undefined ? `: ${leads} leads and every other table` : ''}.`)
   })
 
+  const handleDownload = () => run('json', async () => {
+    const skipped = await downloadNow()
+    if (skipped.length) throw new Error(`Backup downloaded, but ${skipped.length} document file(s) are not in it (missing from storage, unreachable, or over the 300 MB limit): ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? '…' : ''}`)
+    setSuccess('Backup downloaded with every document file.')
+  })
+
   const restore = async (file: File | undefined) => {
     if (!file) return
     if (!confirm(`Restore from ${file.name}?\n\nThis replaces every lead, contact, property and pipeline in the CRM database with the contents of that file. It cannot be undone.`)) return
@@ -80,8 +86,8 @@ export function BackupPage() {
             <Button variant="secondary" onClick={() => void run('xlsx', downloadExcelBackup)}>
               {busy === 'xlsx' ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4 text-emerald-600" />} Download Excel (.xlsx)
             </Button>
-            <Button variant="secondary" onClick={downloadNow}>
-              <Download className="size-4 text-slate-500" /> Download JSON
+            <Button variant="secondary" disabled={!!busy} onClick={() => void handleDownload()}>
+              {busy === 'json' ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4 text-slate-500" />} Download JSON + files
             </Button>
             <Button disabled={!!busy} onClick={() => void run('take', takeBackup)}>
               {busy === 'take' ? <Loader2 className="size-4 animate-spin" /> : <HardDriveDownload className="size-4" />} Back up now
@@ -183,7 +189,7 @@ export function BackupPage() {
             <h2 className="text-sm font-medium text-slate-900">What a snapshot holds</h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
               Every record: leads, contacts, properties, pipelines and their stages, tasks, tickets, documents and the team.
-              Uploaded document <em>files</em> stay where they are and are not copied into the snapshot.
+              Uploaded document <em>files</em> are not copied into snapshots, Excel or the Google Sheet. Only <strong>Download JSON + files</strong> includes them.
             </p>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
               Snapshots live in this browser, so clearing site data clears them too. Download the ones you want to keep.

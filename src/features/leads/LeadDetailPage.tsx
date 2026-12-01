@@ -198,7 +198,7 @@ export function LeadDetailPage() {
             </div>
           </Card>
           <PropertiesPanel linkable={isManager(user) && !root} linked={lead.properties} onSave={ids => actions.setProperties.mutate(ids)} pending={actions.setProperties.isPending} error={actions.setProperties.error} />
-          <DocumentsPanel leadId={lead.id} />
+          {isManager(user) && <DocumentsPanel leadId={lead.id} />}
           <AssignmentHistoryPanel leadId={lead.id} activities={lead.activities} />
         </div>
 

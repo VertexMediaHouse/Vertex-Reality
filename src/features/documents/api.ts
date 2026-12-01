@@ -95,26 +95,48 @@ export function useUploadDocument() {
       if (up.error) throw new Error(up.error.message)
       return write(async () => {
         const resolvedFolder = folder || (folder_id ? db.doc_folders?.find(f => f.id === folder_id)?.name : 'General Documents') || 'General Documents'
+        let doc: Doc
         try {
-          const doc = ok(await supabase.from('documents').insert({
+          doc = ok(await supabase.from('documents').insert({
             id, folder: resolvedFolder, folder_id: folder_id ?? null,
             lead_id: lead_id ?? null, property_id: property_id ?? null,
             name: file.name, size: file.size, mime: file.type || 'application/octet-stream',
             storage_path, uploaded_by: user.id, starred: false,
           }).select().single()) as Doc
-          if (lead_id)
-            ok(await supabase.from('lead_activities').insert({
-              lead_id, type: 'note', body: `Uploaded ${resolvedFolder} document: ${file.name}`, meta: {}, actor_id: user.id,
-            }))
-          return doc
         } catch (e) {
           // Don't leave an orphan blob in the bucket that nothing can ever read or delete.
-          await supabase.storage.from('documents').remove([storage_path])
+          // A lost reply can hide a saved row, so the file only goes once the row is surely gone.
+          const { error } = await supabase.from('documents').delete().eq('id', id)
+          if (!error) await supabase.storage.from('documents').remove([storage_path])
           throw e
         }
+        // The document is saved by now, so a failed timeline note must not fail the upload.
+        if (lead_id)
+          await supabase.from('lead_activities').insert({
+            lead_id, type: 'note', body: `Uploaded ${resolvedFolder} document: ${file.name}`, meta: {}, actor_id: user.id,
+          })
+        return doc
       })
     },
   })
+}
+
+/**
+ * Run a delete that cascades to these leads' documents, then remove the files whose rows went with it.
+ * ponytail: handles up to 1000 documents per delete (the PostgREST page size); page it if that is ever reached.
+ */
+export async function deleteWithFiles<T>(leadIds: string[], del: () => Promise<T>): Promise<T> {
+  const docs = leadIds.length ? ok(await supabase.from('documents').select('id, storage_path').in('lead_id', leadIds)) ?? [] : []
+  const out = await del()
+  if (docs.length) {
+    // RLS can skip rows without an error: keep the file of any document that still exists.
+    const left = await supabase.from('documents').select('id').in('lead_id', leadIds)
+    const kept = new Set(left.data?.map(d => d.id))
+    const gone = left.error ? [] : docs.filter(d => !kept.has(d.id)).map(d => d.storage_path)
+    // The rows are already gone, so a failure here only leaves unused files behind.
+    if (gone.length) await supabase.storage.from('documents').remove(gone)
+  }
+  return out
 }
 
 export function useDeleteDocument() {
