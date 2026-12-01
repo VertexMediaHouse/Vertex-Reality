@@ -39,7 +39,8 @@ const PAGE = Object.fromEntries([...MAIN, ...GROUPS.flatMap(g => g.items)].map(i
 export function Brand({ light }: { light?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className={`text-lg font-brand tracking-tight ${light ? 'text-white' : 'text-slate-900'}`}>Luxerefy</span>
+      <img src="/logo.svg" alt="" className="h-5 w-auto shrink-0" />
+      <span className={`text-lg font-brand tracking-tight whitespace-nowrap ${light ? 'text-white' : 'text-slate-900'}`}>Vertex Reality</span>
     </div>
   )
 }

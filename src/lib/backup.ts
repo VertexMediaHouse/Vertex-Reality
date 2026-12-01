@@ -107,13 +107,13 @@ function send(blob: Blob, name: string) {
 export async function downloadBackup(key: string) {
   const blob = await getFile(key)
   if (!blob) throw new Error('That snapshot is no longer in this browser.')
-  send(blob, `luxerefy-backup-${takenAt(key).slice(0, 10)}.json`)
+  send(blob, `vertex-reality-backup-${takenAt(key).slice(0, 10)}.json`)
 }
 
 export const downloadNow = () =>
   send(
     new Blob([JSON.stringify({ version: 3, taken_at: new Date().toISOString(), tables: db } satisfies BackupFile)], { type: 'application/json' }),
-    `luxerefy-backup-${new Date().toISOString().slice(0, 10)}.json`,
+    `vertex-reality-backup-${new Date().toISOString().slice(0, 10)}.json`,
   )
 
 export async function downloadExcelBackup() {
@@ -141,7 +141,7 @@ export async function downloadExcelBackup() {
     XLSX.utils.book_append_sheet(wb, ws, table)
   }
 
-  XLSX.writeFile(wb, `luxerefy-backup-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  XLSX.writeFile(wb, `vertex-reality-backup-${new Date().toISOString().slice(0, 10)}.xlsx`)
 }
 
 function parseCellValue(val: unknown) {
@@ -255,7 +255,7 @@ export async function restoreBackup(file: File, userId: string) {
     throw new Error('That file is not valid JSON, Excel, or CSV.')
   }
   const tables = (parsed as Partial<BackupFile> | null)?.tables as Record<string, unknown> | undefined
-  if (!tables || typeof tables !== 'object') throw new Error('That file is not a Luxerefy backup.')
+  if (!tables || typeof tables !== 'object') throw new Error('That file is not a Vertex Reality backup.')
   const missing = REQUIRED.filter(t => !Array.isArray(tables[t]))
   if (missing.length) throw new Error(`This backup is missing ${missing.join(', ')}, so it cannot be restored.`)
   if (!(tables.pipelines as unknown[]).length) throw new Error('This backup has no pipelines in it.')

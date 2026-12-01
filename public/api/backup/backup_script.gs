@@ -1,5 +1,5 @@
 /**
- * Luxerefy CRM - Google Sheets backup (v4)
+ * Vertex Reality CRM - Google Sheets backup (v4)
  *
  * The script pulls every table straight from Supabase. The CRM never sends records to it, so a
  * stranger who finds the web app URL can at most trigger a re-sync — never overwrite the sheet.
@@ -150,7 +150,7 @@ function writeSheet(ss, name, grid) {
 function writeOverview(ss, at, counts) {
   var sheet = ss.getSheetByName('Overview') || ss.insertSheet('Overview', 0);
   sheet.clear();
-  var grid = [['Luxerefy CRM Backup', ''], ['Last synced (UTC)', at], ['Schedule', 'Daily at 2 AM + on demand from the CRM'], ['', ''], ['Table', 'Rows']].concat(counts);
+  var grid = [['Vertex Reality CRM Backup', ''], ['Last synced (UTC)', at], ['Schedule', 'Daily at 2 AM + on demand from the CRM'], ['', ''], ['Table', 'Rows']].concat(counts);
   sheet.getRange(1, 1, grid.length, 2).setValues(grid);
   sheet.getRange('A1:B1').setFontWeight('bold').setFontSize(12).setBackground('#e2e8f0');
   sheet.getRange('A5:B5').setFontWeight('bold').setBackground('#f1f5f9');

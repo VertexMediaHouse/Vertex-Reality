@@ -109,7 +109,7 @@ export function SalesUserModal({
             type="email"
             required
             disabled={isEditing}
-            placeholder="priya@luxerefy.com"
+            placeholder="priya@example.com"
             className={`${inputCls} ${isEditing ? 'bg-slate-50 text-slate-500' : ''}`}
           />
           {isEditing && <span className="text-[11px] text-slate-400">Email cannot be changed after creation.</span>}

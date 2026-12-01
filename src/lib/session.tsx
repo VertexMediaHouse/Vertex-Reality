@@ -22,7 +22,7 @@ interface Ctx {
   signOut: () => void
 }
 const SessionCtx = createContext<Ctx | null>(null)
-const IMPERSONATE_KEY = 'luxerefy_impersonated_user'
+const IMPERSONATE_KEY = 'vertex_reality_impersonated_user'
 
 export const useProfiles = () =>
   useQuery({ queryKey: ['profiles'], queryFn: () => Promise.resolve(db.profiles), initialData: () => db.profiles })

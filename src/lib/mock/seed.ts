@@ -34,7 +34,7 @@ type LeadExtra = { also?: number[]; referral?: string; notes?: string }
 export function seed(): Tables {
   // One desk. Roles stay in the schema so a second person is a row, not a rewrite.
   const profiles: Tables['profiles'] = [
-    { id: OWNER, full_name: 'Siddharth Udani', email: 'siddharth@luxerefy.com', phone: '+919825000001', role: 'owner', active: true },
+    { id: OWNER, full_name: 'Siddharth Udani', email: 'siddharth@example.com', phone: '+919825000001', role: 'owner', active: true },
   ]
 
   const amenities = ['Private pool', 'Clubhouse', 'Gymnasium', 'Home automation', '24×7 security', 'EV charging', 'Landscaped garden', 'Concierge', 'Staff quarters', 'Power backup']

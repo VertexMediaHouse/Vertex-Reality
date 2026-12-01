@@ -3,7 +3,7 @@
 // page read the same value without a provider wrapping either of them.
 import { useSyncExternalStore } from 'react'
 
-const KEY = 'luxerefy-eye-safe'
+const KEY = 'vertex-reality-eye-safe'
 const listeners = new Set<() => void>()
 
 let on = (() => { try { return localStorage.getItem(KEY) === '1' } catch { return false } })()

@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUXEREFY CRM — SALES MODULE FIXES (run after 20261120_sales_person_module.sql)
+-- VERTEX REALITY CRM — SALES MODULE FIXES (run after 20261120_sales_person_module.sql)
 -- ============================================================================
 -- Fix-forward, idempotent. Run in the Supabase SQL Editor. Needs Postgres 15+
 -- (UNIQUE NULLS NOT DISTINCT); every current Supabase project qualifies.

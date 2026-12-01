@@ -23,10 +23,10 @@ export function PublicPropertyPage() {
       {isLoading ? <Loading /> : data ? <Listing p={data} /> : (
         <div className="mx-auto max-w-md px-6 py-32 text-center">
           <h1 className="text-xl font-bold text-slate-900">This property isn't available</h1>
-          <p className="mt-2 text-slate-500">The link may have expired or the listing was taken down. Contact your Luxerefy advisor for current options.</p>
+          <p className="mt-2 text-slate-500">The link may have expired or the listing was taken down. Contact your Vertex Reality advisor for current options.</p>
         </div>
       )}
-      <footer className="mt-16 border-t border-slate-100 py-8 text-center text-xs text-slate-400">© Luxerefy · Ahmedabad's Luxury Real Estate Advisory</footer>
+      <footer className="mt-16 border-t border-slate-100 py-8 text-center text-xs text-slate-400">© Vertex Reality · Ahmedabad's Luxury Real Estate Advisory</footer>
     </div>
   )
 }
@@ -167,7 +167,7 @@ function EnquiryForm({ p }: { p: Property }) {
     <div className="py-6 text-center">
       <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
       <h2 className="mt-3 text-lg font-bold text-slate-900">Thank you</h2>
-      <p className="mt-1 text-sm text-slate-500">A Luxerefy advisor will call you shortly about {p.title}.</p>
+      <p className="mt-1 text-sm text-slate-500">A Vertex Reality advisor will call you shortly about {p.title}.</p>
     </div>
   )
   return (

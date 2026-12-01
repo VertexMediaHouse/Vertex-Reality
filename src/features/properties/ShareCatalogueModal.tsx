@@ -36,7 +36,7 @@ export function ShareCatalogueModal({ open, onClose, properties }: ShareCatalogu
     .join('\n\n')
 
   const copyCatalogue = async () => {
-    const message = `*Luxerefy Curated Properties:*\n\n${shareText}\n\nContact us for site visits and exclusive pricing.`
+    const message = `*Vertex Reality Curated Properties:*\n\n${shareText}\n\nContact us for site visits and exclusive pricing.`
     try {
       await navigator.clipboard.writeText(message)
       setCopied(true)
@@ -47,7 +47,7 @@ export function ShareCatalogueModal({ open, onClose, properties }: ShareCatalogu
   }
 
   const shareWhatsApp = () => {
-    const message = `*Luxerefy Curated Properties:*\n\n${shareText}\n\nContact us for site visits and exclusive pricing.`
+    const message = `*Vertex Reality Curated Properties:*\n\n${shareText}\n\nContact us for site visits and exclusive pricing.`
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`, '_blank')
   }
 

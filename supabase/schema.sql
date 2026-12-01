@@ -1,4 +1,4 @@
--- Luxerefy CRM & Sales Person Module Schema
+-- Vertex Reality CRM & Sales Person Module Schema
 -- Run this in your Supabase Project's SQL Editor (Dashboard > SQL Editor).
 -- Safe to run on both brand-new and existing projects.
 

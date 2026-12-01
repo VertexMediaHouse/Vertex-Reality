@@ -233,7 +233,7 @@ export function SalesLayout() {
 
   return (
     <div className="flex h-dvh flex-col bg-canvas">
-      {onLeads && <Watermark text={`luxerefy.com | Leads | ${user.email}`} />}
+      {onLeads && <Watermark text={`Vertex Reality | Leads | ${user.email}`} />}
       {/* Impersonation Banner for Admins */}
       {isImpersonating && (
         <div className="z-50 flex items-center justify-between bg-blue-600 px-4 py-2 text-xs font-medium text-white shadow-md">
@@ -269,7 +269,7 @@ export function SalesLayout() {
           }`}
         >
           <div className="flex items-center justify-between px-5 pt-6 pb-4">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col items-start gap-1.5">
               <Brand light />
               <span className="rounded bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-blue-300">
                 SALES
@@ -351,7 +351,7 @@ export function SalesLayout() {
                 <Menu className="size-5" />
               </button>
               <h1 className="text-sm font-semibold text-slate-800 hidden sm:block">
-                Luxerefy CRM <span className="text-slate-400 font-normal">/ Sales Portal</span>
+                Vertex Reality CRM <span className="text-slate-400 font-normal">/ Sales Portal</span>
               </h1>
             </div>
 

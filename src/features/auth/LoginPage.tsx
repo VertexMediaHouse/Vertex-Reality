@@ -121,7 +121,7 @@ export function LoginPage() {
 
               <form onSubmit={submit} className="mt-8 space-y-4">
                 <Field label="Email">
-                  <input name="email" type="email" required autoComplete="email" className={inputCls} placeholder="you@luxerefy.com" />
+                  <input name="email" type="email" required autoComplete="email" className={inputCls} placeholder="you@example.com" />
                 </Field>
                 <Field label="Password">
                   <div className="relative"><input name="password" type={show ? 'text' : 'password'} required autoComplete="current-password" className={inputCls + ' pr-10'} placeholder="••••••••" />{eye}</div>

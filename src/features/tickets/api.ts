@@ -55,7 +55,7 @@ export function useCreateTicket() {
     onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: ['tickets'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
-      // Also file it on the Luxerefy Ticket Google Form. no-cors: Google sends no CORS headers,
+      // Also file it on the ticket Google Form. no-cors: Google sends no CORS headers,
       // so the response is opaque — fire-and-forget.
       fetch(TICKET_FORM, {
         method: 'POST',

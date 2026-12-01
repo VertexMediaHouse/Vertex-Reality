@@ -51,7 +51,7 @@ import { SOURCE_LABEL as SRC_LABELS } from '../../lib/labels'
 import { budget as fmtBudget } from '../../lib/format'
 import { stageLabel } from '../../lib/stages'
 
-const VIEWS_STORAGE_KEY = 'luxerefy-custom-kanban-views'
+const VIEWS_STORAGE_KEY = 'vertex-reality-custom-kanban-views'
 
 async function exportLeads(leads: ReturnType<typeof useLeads>['data']) {
   if (!leads?.length) return
@@ -76,7 +76,7 @@ async function exportLeads(leads: ReturnType<typeof useLeads>['data']) {
   ws['!cols'] = Object.keys(data[0]).map(() => ({ wch: 18 }))
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Leads')
-  XLSX.writeFile(wb, `luxerefy-leads-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  XLSX.writeFile(wb, `vertex-reality-leads-${new Date().toISOString().slice(0, 10)}.xlsx`)
 }
 
 export function LeadsPage() {

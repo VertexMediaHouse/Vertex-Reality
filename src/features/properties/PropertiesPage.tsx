@@ -36,7 +36,7 @@ async function exportProperties(rows: Property[]) {
   ws['!cols'] = Object.keys(data[0] || {}).map(() => ({ wch: 18 }))
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Properties')
-  XLSX.writeFile(wb, `luxerefy-properties-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  XLSX.writeFile(wb, `vertex-reality-properties-${new Date().toISOString().slice(0, 10)}.xlsx`)
 }
 
 export function PropertiesPage() {

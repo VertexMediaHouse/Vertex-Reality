@@ -317,7 +317,7 @@ function TaskOverview({ counts }: { counts: Record<string, number> }) {
   )
 }
 
-const CUSTOM_TYPES_KEY = 'luxerefy-custom-task-types'
+const CUSTOM_TYPES_KEY = 'vertex-reality-custom-task-types'
 function loadCustomTypes(): { key: string; label: string }[] {
   try { return JSON.parse(localStorage.getItem(CUSTOM_TYPES_KEY) ?? '[]') } catch { return [] }
 }

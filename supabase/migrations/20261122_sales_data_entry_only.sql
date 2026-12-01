@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUXEREFY CRM — SALES = DATA ENTRY ONLY (run after 20261121_sales_module_fixes.sql)
+-- VERTEX REALITY CRM — SALES = DATA ENTRY ONLY (run after 20261121_sales_module_fixes.sql)
 -- ============================================================================
 -- Sales users (incl. the outside calling agency) may read and edit their assigned leads,
 -- log activities on them and manage their own tasks. Nothing else is writable, and

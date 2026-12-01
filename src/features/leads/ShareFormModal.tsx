@@ -110,7 +110,7 @@ export function ShareFormModal({ open, onClose }: ShareFormModalProps) {
                   href={qr}
                   target="_blank"
                   rel="noreferrer"
-                  download="luxerefy-lead-form-qr.png"
+                  download="vertex-reality-lead-form-qr.png"
                   className="inline-flex items-center gap-1 hover:text-white"
                 >
                   <Download className="size-3" /> Download

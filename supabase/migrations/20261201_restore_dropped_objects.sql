@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUXEREFY CRM — RESTORE OBJECTS DROPPED FROM schema.sql
+-- VERTEX REALITY CRM — RESTORE OBJECTS DROPPED FROM schema.sql
 -- ============================================================================
 -- Run after 20261127_magic_bricks_source.sql. Idempotent. Run in the Supabase SQL Editor.
 --

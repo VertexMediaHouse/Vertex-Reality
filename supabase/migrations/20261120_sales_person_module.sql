@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUXEREFY CRM — SALES PERSON MODULE MIGRATION
+-- VERTEX REALITY CRM — SALES PERSON MODULE MIGRATION
 -- ============================================================================
 -- Idempotent, NOT reversible: it drops and recreates every policy on profiles, leads, tasks and
 -- goals, so policies added outside schema.sql are lost. Run 20261121_sales_module_fixes.sql after it.
