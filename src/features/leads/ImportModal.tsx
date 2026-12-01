@@ -23,7 +23,7 @@ function assignee(v: string | null | undefined): string | null {
 
 const COLUMNS: [SheetField, string][] = [
   ['name', 'Name'], ['phone', 'Phone'], ['email', 'Email'], ['city', 'City'],
-  ['property_interest', 'Interest'], ['budget', 'Budget'], ['source', 'Source'], ['notes', 'Notes'],
+  ['property_interest', 'Interest'], ['project', 'Project'], ['locality', 'Locality'], ['budget', 'Budget'], ['source', 'Source'], ['notes', 'Notes'],
 ]
 
 export function ImportLeadsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -42,6 +42,8 @@ export function ImportLeadsModal({ open, onClose }: { open: boolean; onClose: ()
   const found = useMemo(() => (sheet ? mapHeaders([...new Set(sheet.flatMap(Object.keys))]) : {}), [sheet])
   const valid = rows?.filter(r => r.input) ?? []
   const bad = rows?.filter(r => !r.input) ?? []
+  // A name in "Assigned to" that matches nobody would silently land unassigned.
+  const unknownReps = isManager(user) ? [...new Set(valid.map(r => r.input!.assigned_to).filter((a): a is string => !!a && !assignee(a)))] : []
 
   const reset = () => { setSheet(null); setName(''); setError(''); imp.reset() }
   const close = () => { reset(); onClose() }
@@ -121,7 +123,7 @@ export function ImportLeadsModal({ open, onClose }: { open: boolean; onClose: ()
 
           <p className="text-xs leading-relaxed text-slate-500">
             The first sheet is read and the header row is matched automatically. Recognised columns:{' '}
-            <span className="text-slate-700">Name, Phone, Email, City, Interest, Budget, Source, Notes</span>. Only Phone is required.
+            <span className="text-slate-700">Name, Phone, Email, City, Interest, Project, Locality, Budget, Source, Notes, Assigned to</span>. Only Phone is required.
             Budgets may be written as <span className="text-slate-700">2.5 Cr</span>, <span className="text-slate-700">85 L</span> or <span className="text-slate-700">2 – 3 Cr</span>.
           </p>
         </div>
@@ -179,13 +181,18 @@ export function ImportLeadsModal({ open, onClose }: { open: boolean; onClose: ()
             {rows.length > PREVIEW && <p className="px-4 py-2 text-xs text-slate-400">…and {rows.length - PREVIEW} more rows</p>}
           </div>
 
+          {unknownReps.length > 0 && (
+            <p className="flex items-start gap-2 text-xs text-amber-700">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> No active team member called {unknownReps.slice(0, 3).join(', ')}{unknownReps.length > 3 ? '…' : ''}. Those rows will be imported unassigned.
+            </p>
+          )}
           <ErrorText error={imp.error} />
 
           <div className="flex items-center justify-end gap-2">
             <Button variant="secondary" onClick={close}>Cancel</Button>
             <Button
               disabled={!valid.length || imp.isPending}
-              onClick={() => imp.mutate(valid.map(r => ({ ...r.input!, assigned_to: isManager(user) ? assignee(r.input!.assigned_to) : user.id })))}
+              onClick={() => imp.mutate(valid.map(r => ({ row: r.row, input: { ...r.input!, assigned_to: isManager(user) ? assignee(r.input!.assigned_to) : user.id } })))}
             >
               {imp.isPending ? <><Loader2 className="size-4 animate-spin" /> Importing…</> : <>Import {valid.length} {valid.length === 1 ? 'lead' : 'leads'}</>}
             </Button>

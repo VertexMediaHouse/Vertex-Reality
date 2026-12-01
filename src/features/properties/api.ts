@@ -18,7 +18,12 @@ export const useProperty = (id: string | undefined) =>
 
 /** Reads the one row directly: the public page is outside SessionProvider, so the mirror is never loaded there. */
 export const usePublicProperty = (slug: string) =>
-  useQuery({ queryKey: ['public-property', slug], retry: 1 /* supabase-js already retries network errors */, queryFn: async () => ok(await supabase.from('properties').select('*').eq('slug', slug).eq('is_public', true).maybeSingle()) as Property | null })
+  useQuery({ queryKey: ['public-property', slug], retry: 1 /* supabase-js already retries network errors */, queryFn: async () => {
+    // public_property() strips internal specs; the plain select is the fallback until that migration runs.
+    const r = await supabase.rpc('public_property', { p_slug: slug })
+    if (!r.error) return ((r.data as Property[] | null) ?? [])[0] ?? null
+    return ok(await supabase.from('properties').select('*').eq('slug', slug).eq('is_public', true).maybeSingle()) as Property | null
+  } })
 
 /** slug is unique, so a repeated title gets -2, -3 ... appended. */
 function nextSlug(title: string, locality: string) {
@@ -52,10 +57,15 @@ export function useImportProperties() {
     mutationFn: (inputs: PropertyInput[]) =>
       write(async () => {
         const taken = new Set(db.properties.map(p => p.slug))
+        const key = (p: { title: string; locality?: string }) => `${p.title.trim().toLowerCase()}|${(p.locality ?? '').trim().toLowerCase()}`
+        const existing = new Set(db.properties.map(key))
         const rows: (PropertyInput & { slug: string })[] = []
         const failed: { row: number; error: string }[] = []
         inputs.forEach((input, i) => {
           if (!input.title?.trim()) return failed.push({ row: i + 2, error: 'Title is required' })
+          // Re-uploading the same sheet must not double the listings.
+          if (existing.has(key(input))) return failed.push({ row: i + 2, error: `${input.title}: already listed (same title and locality)` })
+          existing.add(key(input))
           // Rows in one file can collide with each other as well as with stored slugs.
           const base = slugify(`${input.title} ${input.locality || ''}`) || 'property'
           let slug = base
@@ -81,6 +91,8 @@ export function useDeleteProperty() {
       write(async () => {
         if (!isManager(user)) throw new Error('Only owners and managers can delete properties.')
         const prev = db.properties.find(p => p.id === id)
+        // Worked out before the optimistic strip below, which would otherwise leave nothing to update.
+        const affectedLeads = db.leads.filter(l => l.property_ids.includes(id)).map(l => ({ id: l.id, property_ids: l.property_ids.filter(pid => pid !== id) }))
         // Optimistically remove from memory immediately
         db.properties = db.properties.filter(p => p.id !== id)
         for (const l of db.leads) {
@@ -91,10 +103,9 @@ export function useDeleteProperty() {
         try {
           ok(await supabase.from('properties').delete().eq('id', id))
           // property_ids is a plain text[], so no FK drops it: clear it per lead, keeping the history.
-          const affectedLeads = db.leads.filter(l => l.property_ids.includes(id))
           if (affectedLeads.length) {
             await Promise.all(affectedLeads.map(l =>
-              supabase.from('leads').update({ property_ids: l.property_ids.filter(pid => pid !== id) }).eq('id', l.id)
+              supabase.from('leads').update({ property_ids: l.property_ids }).eq('id', l.id)
             ))
           }
         } catch (err) {

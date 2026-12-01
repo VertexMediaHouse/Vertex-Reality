@@ -27,7 +27,7 @@ export function CopyLinkButton({ slug, className = '' }: { slug: string; classNa
 async function exportProperties(rows: Property[]) {
   const XLSX = await import('xlsx')
   const data = rows.map(p => ({
-    Title: p.title, Project: p.project, Configuration: p.config, 'Area (sq ft)': p.area_sqft,
+    Title: p.title, Project: p.project, Configuration: p.config, Area: p.area_sqft, 'Area unit': p.specs['Area unit'] ?? 'sq ft',
     'Price (₹)': p.price, Segment: SEGMENT_LABEL[p.segment], Type: propertyType(p),
     Locality: p.locality, City: p.city, Status: PROPERTY_STATUS_LABEL[p.status],
     Amenities: p.amenities.join(', '), Public: p.is_public ? 'Yes' : 'No',

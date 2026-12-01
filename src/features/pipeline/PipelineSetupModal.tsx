@@ -141,6 +141,7 @@ export function PipelineSetupModal({
       { id, name: renamePipeName },
       {
         onSuccess: () => setEditingPipeId(null),
+        onError: e => alert(e.message),
       },
     )
   }
@@ -155,6 +156,7 @@ export function PipelineSetupModal({
             onSelectPipeline(remaining[0].id)
           }
         },
+        onError: e => alert(e.message),
       })
     }
   }
@@ -189,7 +191,7 @@ export function PipelineSetupModal({
 
   const handleDeleteStage = (s: Stage) => {
     if (confirm(`Delete the stage "${s.label}"?`)) {
-      deleteStage.mutate(s.id)
+      deleteStage.mutate(s.id, { onError: e => alert(e.message) })
     }
   }
 
@@ -473,7 +475,7 @@ export function PipelineSetupModal({
                                   <button
                                     type="button"
                                     disabled={isFirst}
-                                    onClick={() => moveStage.mutate({ id: s.id, by: -1 })}
+                                    onClick={() => moveStage.mutate({ id: s.id, by: -1 }, { onError: e => alert(e.message) })}
                                     className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-800 disabled:opacity-20"
                                     title="Move left in Kanban"
                                   >
@@ -482,7 +484,7 @@ export function PipelineSetupModal({
                                   <button
                                     type="button"
                                     disabled={isLast}
-                                    onClick={() => moveStage.mutate({ id: s.id, by: 1 })}
+                                    onClick={() => moveStage.mutate({ id: s.id, by: 1 }, { onError: e => alert(e.message) })}
                                     className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-800 disabled:opacity-20"
                                     title="Move right in Kanban"
                                   >

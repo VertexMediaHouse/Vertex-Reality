@@ -82,7 +82,8 @@ export function SalesTeamPage() {
   const avgConversion = totalLeads ? Math.round((salesUsers.reduce((sum, u) => sum + u.won_deals, 0) / totalLeads) * 100) : 0
 
   const handleToggleActive = async (u: SalesUserData) => {
-    if (confirm(`Are you sure you want to ${u.active ? 'deactivate' : 'activate'} ${u.full_name}?`)) {
+    const effect = u.active ? ' Their open leads go back to the unassigned pool and their pending tasks move to you.' : ''
+    if (confirm(`Are you sure you want to ${u.active ? 'deactivate' : 'activate'} ${u.full_name}?${effect}`)) {
       await updateMutation.mutateAsync({ id: u.id, active: !u.active })
     }
   }
@@ -90,7 +91,7 @@ export function SalesTeamPage() {
   const handleDelete = async (u: SalesUserData) => {
     if (
       confirm(
-        `Are you sure you want to delete ${u.full_name}? This will deactivate their account and keep historical assignment records.`,
+        `Are you sure you want to delete ${u.full_name}? This will deactivate their account and keep historical assignment records. Their open leads go back to the unassigned pool and their pending tasks move to you.`,
       )
     ) {
       await deleteMutation.mutateAsync(u.id)

@@ -66,7 +66,7 @@ function parsePropertyRows(rows: SheetRow[]): ParsedPropertyRow[] {
     const locality = get(['locality', 'location', 'address']) || (areaKey ? String(r[areaKey] ?? '').trim() : '')
     const city = get(['city'])
     const config = get(['configuration', 'config', 'bhk'])
-    const areaSqft = parseInt(get(['areasqft', 'sqft', 'carpetarea', 'superbuiltup', 'superbuildup', 'builtup', 'size']).replace(/[^\d]/g, '') || '0', 10)
+    const areaSqft = parseFloat(get(['areasqft', 'sqft', 'carpetarea', 'superbuiltup', 'superbuildup', 'builtup', 'size']).replace(/[^\d.]/g, '') || '0')
     const price = money(get(['price', 'cost', 'amount', 'budget', 'value'])) ?? 0
     const segment = parseSegment(get(['segment', 'sector']))
     const kind = get(['category', 'propertytype', 'kind'])
@@ -95,7 +95,8 @@ function parsePropertyRows(rows: SheetRow[]): ParsedPropertyRow[] {
       specs: commercialType ? { [TYPE_KEY]: commercialType } : {},
       images: [],
       status: 'available' as PropertyStatus,
-      is_public: true,
+      // Imported rows are drafts until someone checks them; a bad cell must not go live on the public site.
+      is_public: false,
     }
 
     return { row, title, locality, price, input, error: null }
@@ -167,8 +168,13 @@ export function ImportPropertiesModal({ open, onClose }: { open: boolean; onClos
             <div className="text-sm text-emerald-950">
               <p className="font-semibold">Import complete</p>
               <p className="mt-0.5 text-xs text-emerald-800">
-                Created <strong>{imp.data.created}</strong> new property listing{imp.data.created === 1 ? '' : 's'}.
+                Created <strong>{imp.data.created}</strong> new property listing{imp.data.created === 1 ? '' : 's'} (not public yet).
               </p>
+              {imp.data.failed.length > 0 && (
+                <ul className="mt-2 space-y-0.5 text-xs text-red-700">
+                  {imp.data.failed.map(f => <li key={f.row}>Skipped: {f.error}</li>)}
+                </ul>
+              )}
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">

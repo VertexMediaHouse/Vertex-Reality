@@ -152,6 +152,9 @@ export function LeadsPage() {
   const property = params.get('property') ?? ''
   const assigned = params.get('assigned') ?? ''
   const q = params.get('q') ?? ''
+  // The dashboard's "No follow-up" card: open leads with no pending task.
+  const noFollowUp = params.get('followup') === 'none'
+  const withTask = noFollowUp ? new Set(db.tasks.filter(t => t.status === 'pending').map(t => t.lead_id)) : null
 
   const pipeline = pipes.find(p => p.id === params.get('pipeline')) ?? pipes[0]
   const stages = pipeline ? stagesOf(pipeline.id) : []
@@ -162,6 +165,7 @@ export function LeadsPage() {
       (!pipeline || l.pipeline_id === pipeline.id) &&
       (!source || l.source === source) &&
       (!property || l.property_ids.includes(property)) &&
+      (!withTask || (isOpen(l) && !withTask.has(l.id))) &&
       (!assigned ||
         (assigned === 'unassigned' ? !l.assigned_to : l.assigned_to === assigned)) &&
       (!needle ||
@@ -223,7 +227,7 @@ export function LeadsPage() {
           </Button>
         )}
         {!isSalesMode && (
-          <Button variant="secondary" onClick={() => void exportLeads(leads)}>
+          <Button variant="secondary" onClick={() => void exportLeads(rows)} title="Exports the leads matching the current filters">
             <Download className="size-4 text-slate-500" /> Export
           </Button>
         )}
@@ -238,6 +242,11 @@ export function LeadsPage() {
       </div>
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
+        {noFollowUp && (
+          <button type="button" onClick={() => setParams(p => { p.delete('followup'); return p })} className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+            No follow-up only <X className="size-3" />
+          </button>
+        )}
         <Segmented
           label="Lead view"
           value={view}

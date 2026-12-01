@@ -131,6 +131,18 @@ export function useDeleteDocument() {
   })
 }
 
+/** A 7-day download link for someone outside the CRM. The page URL alone opens nothing for them. */
+export async function shareDocument(d: Doc) {
+  const { data, error } = await supabase.storage.from('documents').createSignedUrl(d.storage_path, 7 * 86400)
+  if (error || !data) return alert('Could not create a link for this file.')
+  try {
+    await navigator.clipboard.writeText(data.signedUrl)
+    alert('Download link copied. Anyone with it can download this file for the next 7 days.')
+  } catch {
+    prompt('Copy this download link (valid for 7 days):', data.signedUrl)
+  }
+}
+
 export async function downloadDocument(d: Doc) {
   const { data, error } = await supabase.storage.from('documents').download(d.storage_path)
   if (error || !data) return alert('The file for this document could not be found in storage.')

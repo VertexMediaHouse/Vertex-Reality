@@ -1,0 +1,7 @@
+# Cloudflare static assets: sent with every response.
+# No Content-Security-Policy yet: property images and the Supabase URL come from per-project hosts.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

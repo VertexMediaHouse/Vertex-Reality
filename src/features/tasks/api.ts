@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { db, ok, respond, write, writeHooks } from '../../lib/db'
+import { db, ok, respond, write, notify } from '../../lib/db'
 import { supabase } from '../../lib/supabase'
 import { canSeeLead, canSeeTask, findClash, isManager, uid } from '../../lib/rules'
 import { useUser } from '../../lib/session'
@@ -15,7 +15,7 @@ const join = (t: Task) => {
     ...t,
     lead_name: db.contacts.find(c => c.id === lead?.contact_id)?.name ?? null,
     property_title: db.properties.find(p => p.id === t.property_id)?.title ?? null,
-    assignee_name: db.profiles.find(p => p.id === t.assigned_to)?.full_name ?? 'â€”',
+    assignee_name: db.profiles.find(p => p.id === t.assigned_to)?.full_name ?? '—',
   }
 }
 export type TaskRow = ReturnType<typeof join>
@@ -75,7 +75,7 @@ export function useSaveTask() {
         } else {
           db.tasks.unshift(task)
         }
-        writeHooks.after()
+        notify()
 
         if (existing) {
           const { id: _id, created_at, created_by, ...patch } = task
@@ -101,14 +101,14 @@ export function useDeleteTask() {
         if (!t || !canSeeTask(user, t)) throw new Error('Task not found')
         // Optimistically remove from memory
         db.tasks = db.tasks.filter(task => task.id !== id)
-        writeHooks.after()
+        notify()
         try {
           // RLS denial deletes 0 rows without an error, so check what came back.
           if (!ok(await supabase.from('tasks').delete().eq('id', id).select('id'))?.length)
             throw new Error('You do not have permission to delete this task')
         } catch (err) {
           db.tasks.unshift(t)
-          writeHooks.after()
+          notify()
           throw err
         }
       }),
@@ -129,13 +129,13 @@ export function useSetTaskStatus() {
         // Optimistically update in memory (instant checkmark toggle)
         const prevStatus = t.status
         t.status = status
-        writeHooks.after()
+        notify()
         try {
           ok(await supabase.from('tasks').update({ status }).eq('id', id))
           if (t.lead_id && status === 'done') await logRemote(t.lead_id, `Completed: ${t.title}`, user.id)
         } catch (err) {
           t.status = prevStatus
-          writeHooks.after()
+          notify()
           throw err
         }
       }),

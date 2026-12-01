@@ -4,7 +4,7 @@ import { Building2, CheckCircle2, Mail, MapPin, Phone, Send, Sparkles, User } fr
 import { Brand } from '../../components/Layout'
 import { Badge, Button } from '../../components/ui'
 import { askingPrice, propertyFacts } from '../../lib/format'
-import { PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE } from '../../lib/labels'
+import { PROPERTY_STATUS_LABEL, PROPERTY_STATUS_TONE, SOURCE_LABEL } from '../../lib/labels'
 import { captureRemote, db } from '../../lib/db'
 import type { LeadSource } from '../../lib/types'
 
@@ -20,7 +20,9 @@ export function SalesFormPage() {
 
   // Dynamic link parameters
   const refTag = params.get('ref')?.trim() || ''
-  const sourceParam = (params.get('source')?.trim() || 'sales_form') as LeadSource
+  // A typo'd ?source= would fail the database check on submit; fall back to the form's own source.
+  const rawSource = params.get('source')?.trim() ?? ''
+  const sourceParam: LeadSource = Object.hasOwn(SOURCE_LABEL, rawSource) ? (rawSource as LeadSource) : 'sales_form'
   const propIdOrSlug = params.get('prop')?.trim() || ''
   const agentId = params.get('agent')?.trim() || ''
   const pipelineId = params.get('pipe')?.trim() || ''

@@ -31,11 +31,11 @@ import { fileSize, shortDate, dateTime } from '../../lib/format'
 import type { DocFolderItem } from '../../lib/types'
 import { useLeads } from '../leads/api'
 import { useProperties } from '../properties/api'
-import { downloadDocument, useDeleteDocument, useDocuments, useFolders, useToggleStarDoc, type DocRow } from './api'
+import { downloadDocument, shareDocument, useDeleteDocument, useDocuments, useFolders, useToggleStarDoc, type DocRow } from './api'
 import { CreateFolderModal } from './FolderModals'
 import { UploadModal } from './DocumentParts'
 
-type QuickNav = 'all' | 'recent' | 'starred' | 'shared' | 'trash'
+type QuickNav = 'all' | 'recent' | 'starred' | 'shared'
 type ViewMode = 'list' | 'grid'
 type SortBy = 'recent' | 'name' | 'size'
 
@@ -162,8 +162,6 @@ export function DocumentsPage() {
       result = result.filter(d => d.created_at >= weekAgo)
     } else if (quickNav === 'shared') {
       result = result.filter(d => d.lead_id || d.property_id)
-    } else if (quickNav === 'trash') {
-      return [] // Demo has no deleted files
     } else if (currentFolderId) {
       // When a folder is selected: show files directly in this folder OR in any child of this folder
       const descendantIds = new Set<string>([currentFolderId])
@@ -389,24 +387,9 @@ export function DocumentsPage() {
                 }`}
               >
                 <Users className="size-4 text-slate-400" />
-                Shared with Me
+                Linked to leads / properties
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickNav('trash')
-                  setCurrentFolderId(null)
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 transition ${
-                  quickNav === 'trash'
-                    ? 'bg-blue-50 font-semibold text-blue-700'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <Trash2 className="size-4 text-slate-400" />
-                Trash
-              </button>
             </nav>
 
             {/* Nested Folder Tree */}
@@ -730,7 +713,7 @@ export function DocumentsPage() {
                               <div className="flex items-center justify-end gap-1" onClick={e => e.stopPropagation()}>
                                 <button
                                   type="button"
-                                  onClick={() => toggleStar.mutate(d.id)}
+                                  onClick={() => toggleStar.mutate(d.id, { onError: e => alert(e.message) })}
                                   className={`rounded p-1.5 transition ${
                                     d.starred ? 'text-amber-500' : 'text-slate-300 hover:text-slate-500'
                                   }`}
@@ -748,7 +731,7 @@ export function DocumentsPage() {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => confirm(`Delete ${d.name}?`) && del.mutate(d.id)}
+                                  onClick={() => confirm(`Delete ${d.name}?`) && del.mutate(d.id, { onError: e => alert(e.message) })}
                                   className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                                   title="Delete"
                                 >
@@ -788,7 +771,7 @@ export function DocumentsPage() {
                             type="button"
                             onClick={e => {
                               e.stopPropagation()
-                              toggleStar.mutate(d.id)
+                              toggleStar.mutate(d.id, { onError: e => alert(e.message) })
                             }}
                             className={`rounded p-1 transition ${
                               d.starred ? 'text-amber-500' : 'text-slate-300 hover:text-slate-500'
@@ -867,10 +850,7 @@ export function DocumentsPage() {
                 </Button>
                 <Button
                   variant="secondary"
-                  onClick={() => {
-                    navigator.clipboard?.writeText?.(window.location.href)
-                    alert('Document link copied to clipboard!')
-                  }}
+                  onClick={() => void shareDocument(selectedDoc)}
                   className="gap-2"
                   title="Share / Copy Link"
                 >

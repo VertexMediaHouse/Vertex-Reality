@@ -34,7 +34,9 @@ function NewLeadForm({ onClose, assignTo, base }: { onClose: () => void; assignT
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     const s = (k: string) => String(f.get(k) ?? '').trim()
-    const cr = (k: string) => (s(k) ? Number(s(k)) * 1e7 : null)
+    const cr = (k: string) => (s(k) ? Math.round(Number(s(k)) * 1e7) : null)
+    const [lo, hi] = [cr('budget_min'), cr('budget_max')]
+    if (lo != null && hi != null && lo > hi) return alert('Budget "from" is more than budget "to".')
     const first = properties.find(p => p.id === picked[0])
     create.mutate(
       {
@@ -45,7 +47,7 @@ function NewLeadForm({ onClose, assignTo, base }: { onClose: () => void; assignT
         locality: s('locality') || (first ? first.locality : null),
         project: s('project') || (first ? first.project : null),
         lead_type: (s('lead_type') as LeadType) || null,
-        budget_min: cr('budget_min'), budget_max: cr('budget_max'), city: s('city') || null,
+        budget_min: lo, budget_max: hi, city: s('city') || null,
         referral_detail: s('referral_detail') || null, notes: s('notes') || null, message: s('notes') || null,
       },
       { onSuccess: ({ lead, created }) => (created ? (onClose(), nav(`${base}/${lead.id}`)) : setDup(lead)) },
@@ -105,8 +107,8 @@ function NewLeadForm({ onClose, assignTo, base }: { onClose: () => void; assignT
         </select>
       </Field>
       <Field label="City"><input name="city" className={inputCls} defaultValue="Ahmedabad" /></Field>
-      <Field label="Budget from (₹ Cr)"><input name="budget_min" type="number" min="0" step="0.1" className={inputCls} /></Field>
-      <Field label="Budget to (₹ Cr)"><input name="budget_max" type="number" min="0" step="0.1" className={inputCls} /></Field>
+      <Field label="Budget from (₹ Cr)"><input name="budget_min" type="number" min="0" step="any" className={inputCls} /></Field>
+      <Field label="Budget to (₹ Cr)"><input name="budget_max" type="number" min="0" step="any" className={inputCls} /></Field>
       <Field label="Notes" className="sm:col-span-2"><textarea name="notes" rows={2} className={inputCls} placeholder="Anything worth remembering" /></Field>
       <div className="flex items-center justify-end gap-3 sm:col-span-2">
         <ErrorText error={create.error} />

@@ -54,4 +54,7 @@ console.log('importSheet ok')
 // Mixed units in one range, and exact headers beating substring ones.
 assert.deepEqual(range('1.5 Cr - 80 L'), [15000000, 8000000])
 assert.equal(mapHeaders(['Project Name', 'Name', 'Mobile']).name, 'Name')
+// Project and locality columns land in their own fields, not in the interest text.
+assert.deepEqual(mapHeaders(['Project', 'Locality', 'Looking for']), { project: 'Project', locality: 'Locality', property_interest: 'Looking for' })
+assert.equal(parseRows([{ Mobile: '9876543210', Project: 'Skyline', Locality: 'Shela' }], 'pl-1')[0].input?.project, 'Skyline')
 console.log('importSheet mixed-unit + header ok')

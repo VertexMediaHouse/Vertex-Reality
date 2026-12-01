@@ -35,13 +35,30 @@ async function authorize(sb: SupabaseClient, req: Request) {
   return p && p.active && !p.must_change_password && MANAGER_ROLES.includes(p.role) ? p : null
 }
 
-/** Deactivating bans the login and frees the rep's leads back to the unassigned pool. */
-async function setActive(sb: SupabaseClient, id: string, active: boolean) {
+/**
+ * Deactivating bans the login, frees the rep's open leads back to the unassigned pool (won and lost
+ * leads keep their owner for reports) and hands their pending tasks to the manager doing it.
+ */
+async function setActive(sb: SupabaseClient, id: string, active: boolean, callerId: string) {
   const { error } = await sb.auth.admin.updateUserById(id, { ban_duration: active ? 'none' : BAN_FOREVER })
   if (error) throw error
   if (!active) {
     const { error: e } = await sb.from('leads').update({ assigned_to: null }).eq('assigned_to', id)
+      .not('status', 'like', '%-won').not('status', 'like', '%-lost')
     if (e) throw e
+    const { error: t } = await sb.from('tasks').update({ assigned_to: callerId }).eq('assigned_to', id).eq('status', 'pending')
+    if (t) throw t
+  }
+}
+
+/** Every row's owner and status. PostgREST caps one response at 1000 rows. */
+async function owners(sb: SupabaseClient, table: 'leads' | 'tasks') {
+  const rows: { assigned_to: string | null; status: string }[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from(table).select('assigned_to, status').range(from, from + 999)
+    if (error) throw error
+    rows.push(...data)
+    if (data.length < 1000) return rows
   }
 }
 
@@ -59,16 +76,16 @@ Deno.serve(async req => {
       // ponytail: one page of 1000 auth users; loop on `page` if the team ever gets that big.
       const { data: authData, error: authErr } = await sb.auth.admin.listUsers({ perPage: 1000 })
       if (authErr) throw authErr
-      const [{ data: profiles }, { data: leads }, { data: tasks }] = await Promise.all([
+      const [{ data: profiles }, leads, tasks] = await Promise.all([
         sb.from('profiles').select('*'),
-        sb.from('leads').select('assigned_to, status'),
-        sb.from('tasks').select('assigned_to, status'),
+        owners(sb, 'leads'),
+        owners(sb, 'tasks'),
       ])
 
       const users = authData.users.flatMap(u => {
         const p = profiles?.find(x => x.id === u.id)
         if (!p) return []
-        const assigned = leads?.filter(l => l.assigned_to === u.id) ?? []
+        const assigned = leads.filter(l => l.assigned_to === u.id)
         const won = assigned.filter(l => l.status.endsWith('-won')).length
         return [{
           id: u.id,
@@ -82,7 +99,7 @@ Deno.serve(async req => {
           created_at: u.created_at,
           force_password_change: p.must_change_password,
           assigned_leads_count: assigned.length,
-          open_tasks_count: tasks?.filter(t => t.assigned_to === u.id && t.status === 'pending').length ?? 0,
+          open_tasks_count: tasks.filter(t => t.assigned_to === u.id && t.status === 'pending').length,
           won_deals: won,
           conversion_rate: assigned.length ? Math.round((won / assigned.length) * 100) : 0,
         }]
@@ -109,7 +126,7 @@ Deno.serve(async req => {
         must_change_password: !!force_password_change, created_by: caller.id,
       }).eq('id', id)
       if (profErr) throw profErr
-      if (!active) await setActive(sb, id, false)
+      if (!active) await setActive(sb, id, false, caller.id)
 
       return sendJson(201, { user: { id, email, full_name: name, phone, role: 'sales', active, force_password_change } })
     }
@@ -136,14 +153,14 @@ Deno.serve(async req => {
         const { error } = await sb.from('profiles').update(prof).eq('id', id)
         if (error) throw error
       }
-      if (active !== undefined) await setActive(sb, id, !!active)
+      if (active !== undefined) await setActive(sb, id, !!active, caller.id)
       return sendJson(200, { success: true, id })
     }
 
     if (method === 'DELETE') {
       const { error } = await sb.from('profiles').update({ active: false }).eq('id', id)
       if (error) throw error
-      await setActive(sb, id, false)
+      await setActive(sb, id, false, caller.id)
       return sendJson(200, { success: true, id, soft_deleted: true })
     }
 

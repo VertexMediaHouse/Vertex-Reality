@@ -24,7 +24,8 @@ import {
 import { db, ok, refresh } from '../../lib/db'
 import { supabase } from '../../lib/supabase'
 import { SOURCE_LABEL } from '../../lib/labels'
-import { stagesOf } from '../../lib/stages'
+import { pipelines, stagesOf } from '../../lib/stages'
+import { isOpen } from '../../lib/rules'
 import type { AssignmentMethod, Lead } from '../../lib/types'
 import { useSalesUsers } from '../sales-team/api'
 
@@ -93,7 +94,8 @@ export function LeadAssignmentModal({
   const filterMatchedLeads = useMemo(() => {
     return db.leads.filter(l => {
       if (filterSource && l.source !== filterSource) return false
-      if (filterStatus && l.status !== filterStatus) return false
+      // Won and lost leads stay with whoever closed them unless a closed stage is picked on purpose.
+      if (filterStatus ? l.status !== filterStatus : !isOpen(l)) return false
       if (filterCity && (l.city || '').toLowerCase() !== filterCity.toLowerCase()) return false
       if (filterUnassignedOnly && l.assigned_to) return false
       return true
@@ -104,6 +106,7 @@ export function LeadAssignmentModal({
   const groupMatchedLeads = useMemo(() => {
     if (!selectedGroup) return []
     return db.leads.filter(l => {
+      if (!isOpen(l)) return false
       const matchProject = selectedGroup.startsWith('Project: ') && l.project === selectedGroup.replace('Project: ', '')
       const matchLocality = selectedGroup.startsWith('Locality: ') && l.locality === selectedGroup.replace('Locality: ', '')
       const matchRef = l.referral_detail === selectedGroup
@@ -186,6 +189,10 @@ export function LeadAssignmentModal({
       setError('Please select a destination sales representative.')
       return
     }
+    if (!filterSource && !filterStatus && !filterCity && !filterUnassignedOnly) {
+      setError('Pick at least one filter, or every open lead would move.')
+      return
+    }
     const leadIds = filterMatchedLeads.map(l => l.id)
     if (leadIds.length === 0) {
       setError('No leads match the selected filters.')
@@ -217,7 +224,7 @@ export function LeadAssignmentModal({
     }
     let pool: Lead[] = []
     if (rrPoolType === 'selected') pool = selectedLeads
-    else pool = db.leads.filter(l => !l.assigned_to)
+    else pool = db.leads.filter(l => !l.assigned_to && isOpen(l))
 
     if (pool.length === 0) {
       setError('Lead pool is empty.')
@@ -248,7 +255,7 @@ export function LeadAssignmentModal({
   const handleQuotaSubmit = async () => {
     let pool: Lead[] = []
     if (quotaPoolType === 'selected') pool = selectedLeads
-    else pool = db.leads.filter(l => !l.assigned_to)
+    else pool = db.leads.filter(l => !l.assigned_to && isOpen(l))
 
     const totalRequested = Object.values(quotas).reduce((sum, q) => sum + (q || 0), 0)
     if (totalRequested <= 0) {
@@ -278,8 +285,8 @@ export function LeadAssignmentModal({
     }
   }
 
-  const allStages = stagesOf('pl-1')
-  const unassignedCount = db.leads.filter(l => !l.assigned_to).length
+  const allStages = pipelines().flatMap(p => stagesOf(p.id))
+  const unassignedCount = db.leads.filter(l => !l.assigned_to && isOpen(l)).length
   const poolSize = (p: 'selected' | 'unassigned') => (p === 'selected' ? selectedLeadIds.length : unassignedCount)
   const quotaTotal = Object.values(quotas).reduce((s, q) => s + (q || 0), 0)
   const n = selectedLeadIds.length

@@ -1,6 +1,13 @@
 -- Vertex Reality CRM & Sales Person Module Schema
 -- Run this in your Supabase Project's SQL Editor (Dashboard > SQL Editor).
--- Safe to run on both brand-new and existing projects.
+-- Run once, on a brand-new project, then every file in supabase/migrations/ in name order.
+-- Re-running it later would drop the newer policies, so it refuses on an already-migrated database.
+
+do $$ begin
+  if to_regclass('public.audit_log') is not null then
+    raise exception 'This database is already set up. Run only the supabase/migrations/ files it has not had yet.';
+  end if;
+end $$;
 
 -- ───────────────────────── 1. CORE TABLES ─────────────────────────
 
@@ -218,7 +225,7 @@ create or replace function my_role() returns text language sql stable security d
 $$;
 
 create or replace function is_staff() returns boolean language sql stable as $$ select my_role() is not null $$;
-create or replace function is_manager() returns boolean language sql stable as $$ select my_role() in ('owner', 'manager') $$;
+create or replace function is_manager() returns boolean language sql stable as $$ select my_role() in ('owner', 'admin', 'manager') $$;
 
 -- Handle user creation in auth.users -> create profile automatically
 -- Never read the role from user_metadata: the client controls it at signUp. First account is the

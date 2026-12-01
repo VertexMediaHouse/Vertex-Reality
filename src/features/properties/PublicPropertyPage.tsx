@@ -101,6 +101,9 @@ function Listing({ p }: { p: Property }) {
               ))}
             </div>
           )}
+          {p.images.some(src => src.startsWith('/img/demo/')) && (
+            <p className="mt-2 text-xs text-slate-500">Representative images. <a href="/img/demo/credits.txt" target="_blank" rel="noreferrer" className="underline">Photo credits</a></p>
+          )}
         </section>
       )}
 
@@ -115,14 +118,14 @@ function Listing({ p }: { p: Property }) {
           </div>
           <div className="mt-6 flex flex-wrap gap-3 text-sm font-semibold text-slate-700">
             <span className="inline-flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2.5 ring-1 ring-slate-200">{p.segment === 'commercial' ? <Building2 className="size-4 text-blue-700" /> : <BedDouble className="size-4 text-blue-700" />} {p.config || commercialTypeOf(p)}</span>
-            <span className="inline-flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2.5 ring-1 ring-slate-200"><Ruler className="size-4 text-blue-700" /> {p.area_sqft.toLocaleString('en-IN')} {p.specs['Area unit'] ?? 'sq ft'} {commercialTypeOf(p) === LAND ? 'plot' : <>carpet <InfoTip text={SPEC_INFO['Carpet area']} /></>}</span>
+            <span className="inline-flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2.5 ring-1 ring-slate-200"><Ruler className="size-4 text-blue-700" /> {p.area_sqft.toLocaleString('en-IN')} {p.specs['Area unit'] ?? 'sq ft'} {commercialTypeOf(p) === LAND || p.category === 'plot' || p.category === 'weekend_plot' ? 'plot' : <>carpet <InfoTip text={SPEC_INFO['Carpet area']} /></>}</span>
           </div>
 
           {p.description && <Section title="Overview"><p className="leading-relaxed whitespace-pre-line text-slate-600">{p.description}</p></Section>}
           {Object.keys(p.specs).length > 0 && (
             <Section title="Specifications">
               <dl className="grid gap-px overflow-hidden rounded-xl bg-slate-200 ring-1 ring-slate-200 sm:grid-cols-2">
-                {Object.entries(p.specs).filter(([k]) => k !== 'Area unit' && k !== 'Video').map(([k, v]) => (
+                {Object.entries(p.specs).filter(([k]) => !HIDDEN_SPECS.includes(k)).map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-4 bg-white px-4 py-3 text-sm"><dt className="flex items-center gap-1.5 text-slate-500">{k}{SPEC_INFO[k] && <InfoTip text={SPEC_INFO[k]} />}</dt><dd className="text-right font-semibold text-slate-800">{v}</dd></div>
                 ))}
               </dl>
@@ -149,12 +152,19 @@ function Listing({ p }: { p: Property }) {
         </div>
 
         <aside id="enquire" className="lg:sticky lg:top-6 lg:self-start">
-          <Card className="p-6 shadow-xl shadow-slate-200/60"><EnquiryForm p={p} /></Card>
+          <Card className="p-6 shadow-xl shadow-slate-200/60">
+            {p.status === 'sold' || p.status === 'off_market'
+              ? <p className="text-sm text-slate-600">This property is no longer available. Contact us for similar listings.</p>
+              : <EnquiryForm p={p} />}
+          </Card>
         </aside>
       </div>
     </main>
   )
 }
+
+/** Internal terms (commission, negotiation room) never reach buyers. */
+const HIDDEN_SPECS = ['Area unit', 'Video', 'Brokerage', 'Brokerage negotiable', 'Price negotiable']
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="mt-10"><h2 className="mb-4 text-lg font-bold text-slate-900">{title}</h2>{children}</section>

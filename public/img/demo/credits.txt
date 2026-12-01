@@ -1,0 +1,10 @@
+Demo listing photos, from Wikimedia Commons. Resized; shown cropped. Not photos of the listed properties.
+
+apartment-towers.jpg: "Apartments near Orion Mall, Rajajinagar, Bangalore (2025) 01.jpg" by Gpkp, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)
+  https://commons.wikimedia.org/wiki/File:Apartments_near_Orion_Mall,_Rajajinagar,_Bangalore_(2025)_01.jpg
+mangaldas-haveli.jpg: "Mangaldas ni haveli in Ahmedabad.jpg" by Jaimil joshi, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)
+  https://commons.wikimedia.org/wiki/File:Mangaldas_ni_haveli_in_Ahmedabad.jpg
+surat-bungalow.jpg: "Beautiful Bungloww,Surat - panoramio.jpg" by Raman Patel, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0)
+  https://commons.wikimedia.org/wiki/File:Beautiful_Bungloww,Surat_-_panoramio.jpg
+dewanji-haveli.jpg: "Dewaanji ni Haveli.jpg" by Vishal.k123, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)
+  https://commons.wikimedia.org/wiki/File:Dewaanji_ni_Haveli.jpg

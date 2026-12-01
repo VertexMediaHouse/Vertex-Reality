@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Component, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
 import { SessionProvider, useSession } from './lib/session'
@@ -45,13 +45,33 @@ function RequireSales({ children }: { children: ReactNode }) {
   return user && isSales(user) ? children : <Navigate to="/" replace />
 }
 
+/** A crash in one page must not leave a blank screen. */
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null }
+  static getDerivedStateFromError(error: Error) { return { error } }
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <div role="alert" className="p-10 text-center text-sm text-slate-600">
+        <p className="font-semibold text-slate-900">Something went wrong on this page.</p>
+        <p className="mt-1">{this.state.error.message}</p>
+        <button type="button" onClick={() => location.reload()} className="mt-3 font-semibold text-slate-900 underline">Reload</button>
+        {' · '}
+        <a href="/" className="font-semibold text-slate-900 underline">Go to the start page</a>
+      </div>
+    )
+  }
+}
+
 /** The public listing stays outside SessionProvider: buyers shouldn't wait for the whole CRM to load. */
 export function App() {
   return (
-    <Routes>
-      <Route path="/p/:slug" element={<PublicPropertyPage />} />
-      <Route path="*" element={<SessionProvider><AppRoutes /></SessionProvider>} />
-    </Routes>
+    <ErrorBoundary>
+      <Routes>
+        <Route path="/p/:slug" element={<PublicPropertyPage />} />
+        <Route path="*" element={<SessionProvider><AppRoutes /></SessionProvider>} />
+      </Routes>
+    </ErrorBoundary>
   )
 }
 

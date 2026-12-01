@@ -29,7 +29,6 @@ export function Reminders() {
             ))}
           </ul>
         ) : <p className="px-4 py-8 text-center text-sm text-slate-500">You're all caught up.</p>}
-        <p className="border-t border-slate-100 px-4 py-2.5 text-[11px] text-slate-400">Email reminders go out from the scheduled reminders job.</p>
       </div>
     </>
   )

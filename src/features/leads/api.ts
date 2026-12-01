@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { captureRemote, db, ok, respond, write, writeHooks } from '../../lib/db'
+import { captureRemote, db, notify, ok, respond, saved, write } from '../../lib/db'
 import { supabase } from '../../lib/supabase'
-import { canSeeLead, findClash, isManager, isLost, isOpen, isWon, uid, type CaptureInput } from '../../lib/rules'
+import { canSeeLead, findClash, isManager, isLost, isOpen, isWon, normalizePhone, uid, type CaptureInput } from '../../lib/rules'
 import { useUser } from '../../lib/session'
 import { stage, stageLabel } from '../../lib/stages'
 import { dateTime } from '../../lib/format'
@@ -127,19 +127,17 @@ async function applyStatus(user: Profile, id: string, status: LeadStatus, reason
   const now = new Date().toISOString()
   const contact = db.contacts.find(c => c.id === l.contact_id)
 
-  const ops: PromiseLike<unknown>[] = [
-    logRemote(id, 'status_change', `Stage changed from ${stageLabel(l.status)} to ${stageLabel(status)}${reason ? ` — ${reason}` : ''}`, user.id),
-    supabase.from('leads').update({
-      status, pipeline_id: stage(status)?.pipeline_id ?? l.pipeline_id,
-      lost_reason: isLost({ status }) ? reason ?? null : null,
-      updated_at: now,
-    }).eq('id', id).then(ok),
-  ]
-
+  const body = `Stage changed from ${stageLabel(l.status)} to ${stageLabel(status)}${reason ? ` — ${reason}` : ''}`
+  // The lead first: a refused move must not leave a "Stage changed" entry on the timeline.
+  saved(await supabase.from('leads').update({
+    status, pipeline_id: stage(status)?.pipeline_id ?? l.pipeline_id,
+    lost_reason: isLost({ status }) ? reason ?? null : null,
+    updated_at: now,
+  }).eq('id', id).select('id'))
+  const ops: PromiseLike<unknown>[] = [logRemote(id, 'status_change', body, user.id)]
   if (isWon({ status }) && contact?.kind === 'lead') {
     ops.push(supabase.from('contacts').update({ kind: 'client' }).eq('id', contact.id).then(ok))
   }
-
   await Promise.all(ops)
 }
 
@@ -147,12 +145,11 @@ async function applyStatus(user: Profile, id: string, status: LeadStatus, reason
  * Stage change, optimistic: the mirror moves the lead at once, the save runs behind it, and a
  * failed save puts the lead back. Waiting for the round trip made the board feel stuck.
  */
-let movesInFlight = 0
 async function moveLead(user: Profile, id: string, status: LeadStatus, reason?: string) {
   const l = ownLead(user, id)
-  movesInFlight++
   const before = { status: l.status, pipeline_id: l.pipeline_id, lost_reason: l.lost_reason, updated_at: l.updated_at }
-  const save = applyStatus(user, id, status, reason)
+  // write() re-pulls the lead and its timeline once saved. applyStatus reads the old stage before its first await.
+  const save = write(() => applyStatus(user, id, status, reason))
   save.catch(() => {}) // handled below; stops an unhandled-rejection warning before the await
   Object.assign(l, {
     status, pipeline_id: stage(status)?.pipeline_id ?? l.pipeline_id,
@@ -162,15 +159,13 @@ async function moveLead(user: Profile, id: string, status: LeadStatus, reason?: 
     const contact = db.contacts.find(c => c.id === l.contact_id)
     if (contact && contact.kind === 'lead') contact.kind = 'client'
   }
-  writeHooks.after()
+  notify()
   try {
     await save
   } catch (e) {
     Object.assign(l, before)
-    writeHooks.after()
+    notify()
     throw e
-  } finally {
-    movesInFlight--
   }
 }
 
@@ -200,11 +195,12 @@ export function useCreateLead() {
  */
 export function useImportLeads() {
   return useMutation({
-    mutationFn: async (rows: CaptureInput[]) => {
+    mutationFn: async (rows: { row: number; input: CaptureInput }[]) => {
       let created = 0, merged = 0
       const failed: { row: number; error: string }[] = []
-      ;(await captureRemote(rows)).forEach((r, i) => {
-        if (r.error !== undefined) failed.push({ row: i + 2, error: r.error })
+      ;(await captureRemote(rows.map(r => r.input))).forEach((r, i) => {
+        // The sheet's own row number, so "Row 7" points at row 7 even after skipped rows.
+        if (r.error !== undefined) failed.push({ row: rows[i].row, error: r.error })
         else if (r.created) created++
         else merged++
       })
@@ -222,15 +218,15 @@ export function useDeleteLead() {
         const l = ownLead(user, id)
         // Optimistically remove from in-memory mirror immediately (0ms visual latency)
         db.leads = db.leads.filter(lead => lead.id !== id)
-        writeHooks.after()
+        notify()
         try {
           // activities, tasks, documents and tickets all hang off leads with on delete cascade / set null.
-          ok(await supabase.from('leads').delete().eq('id', id))
+          saved(await supabase.from('leads').delete().eq('id', id).select('id'))
           return l
         } catch (err) {
           // Rollback on network failure
           db.leads.unshift(l)
-          writeHooks.after()
+          notify()
           throw err
         }
       }),
@@ -247,13 +243,13 @@ export function useDeleteLeads() {
         const removed = db.leads.filter(l => ids.includes(l.id))
         // Optimistically remove all from in-memory mirror immediately
         db.leads = db.leads.filter(l => !ids.includes(l.id))
-        writeHooks.after()
+        notify()
         try {
           ok(await supabase.from('leads').delete().in('id', ids))
         } catch (err) {
           // Rollback on failure
           db.leads.push(...removed)
-          writeHooks.after()
+          notify()
           throw err
         }
       }),
@@ -263,7 +259,7 @@ export function useDeleteLeads() {
 export function useLeadActions(id: string) {
   const user = useUser()
   /** Bump the lead so "last activity" sorting stays honest. The set_leads_updated_at trigger supplies now(). */
-  const touch = async () => ok(await supabase.from('leads').update({ updated_at: new Date().toISOString() }).eq('id', id))
+  const touch = async () => saved(await supabase.from('leads').update({ updated_at: new Date().toISOString() }).eq('id', id).select('id'))
   return {
     setStatus: useMutation({
       mutationFn: ({ status, reason }: { status: LeadStatus; reason?: string }) => moveLead(user, id, status, reason),
@@ -272,8 +268,9 @@ export function useLeadActions(id: string) {
       mutationFn: ({ type, body }: { type: 'call' | 'note' | 'text'; body: string }) =>
         write(async () => {
           ownLead(user, id)
-          await logRemote(id, type, body, user.id)
+          if (!body.trim()) throw new Error('Write something first')
           await touch()
+          await logRemote(id, type, body, user.id)
         }),
     }),
     /** Free-text scratchpad. Replaces the whole field, so the textarea is the source of truth. */
@@ -281,7 +278,7 @@ export function useLeadActions(id: string) {
       mutationFn: (notes: string) =>
         write(async () => {
           ownLead(user, id)
-          ok(await supabase.from('leads').update({ notes }).eq('id', id))
+          saved(await supabase.from('leads').update({ notes }).eq('id', id).select('id'))
         }),
     }),
     /** Update profile and requirement details (looking for, locality, project, type, budget, etc). */
@@ -301,19 +298,26 @@ export function useLeadActions(id: string) {
         write(async () => {
           const l = ownLead(user, id)
           const { name, phone, email, ...lead } = data
-          // Only the keys actually supplied travel, so a blank form field never wipes a stored value.
-          const patch = Object.fromEntries(Object.entries(lead).filter(([, v]) => v !== undefined))
-          if (Object.keys(patch).length) ok(await supabase.from('leads').update(patch).eq('id', id))
-
-          if (name !== undefined || phone !== undefined || email !== undefined) {
-            const cp: Record<string, unknown> = {}
-            if (name) cp.name = name
-            if (phone) cp.phone = phone // normalize_contact_phone_trg canonicalises this server side
-            if (email !== undefined) cp.email = email
-            if (Object.keys(cp).length) ok(await supabase.from('contacts').update(cp).eq('id', l.contact_id))
+          const lo = lead.budget_min !== undefined ? lead.budget_min : l.budget_min
+          const hi = lead.budget_max !== undefined ? lead.budget_max : l.budget_max
+          if (lo != null && hi != null && lo > hi) throw new Error('Budget "from" is more than budget "to"')
+          // Only the keys actually supplied and actually different travel, so a blank form field never wipes a stored value.
+          const patch = Object.fromEntries(Object.entries(lead).filter(([k, v]) => v !== undefined && v !== l[k as keyof Lead]))
+          const contact = db.contacts.find(c => c.id === l.contact_id)
+          const cp: Record<string, unknown> = {}
+          if (name?.trim() && name.trim() !== contact?.name) cp.name = name.trim()
+          if (phone !== undefined && phone.trim()) {
+            const p = normalizePhone(phone)
+            if (!p) throw new Error('Enter a valid mobile number')
+            if (p !== contact?.phone) cp.phone = p
           }
-          await logRemote(id, 'note', 'Lead requirement details updated', user.id)
-          await touch()
+          if (email !== undefined && (email?.trim() || null) !== (contact?.email ?? null)) cp.email = email?.trim() || null
+          const changed = [...Object.keys(patch), ...Object.keys(cp)]
+          if (!changed.length) return
+          if (Object.keys(patch).length) saved(await supabase.from('leads').update(patch).eq('id', id).select('id'))
+          else await touch()
+          if (Object.keys(cp).length) saved(await supabase.from('contacts').update(cp).eq('id', l.contact_id).select('id'))
+          await logRemote(id, 'note', `Details updated: ${changed.map(k => k.replace(/_/g, ' ')).join(', ')}`, user.id)
         }),
     }),
     /** Link or unlink the properties this buyer is being shown. */
@@ -323,7 +327,7 @@ export function useLeadActions(id: string) {
           const l = ownLead(user, id)
           const before = new Set(l.property_ids)
           const next = [...new Set(property_ids)].filter(pid => db.properties.some(p => p.id === pid))
-          ok(await supabase.from('leads').update({ property_ids: next }).eq('id', id))
+          saved(await supabase.from('leads').update({ property_ids: next }).eq('id', id).select('id'))
           const added = next.filter(pid => !before.has(pid))
           const removed = [...before].filter(pid => !next.includes(pid))
           const title = (pid: string) => db.properties.find(p => p.id === pid)?.title ?? pid
@@ -339,6 +343,7 @@ export function useLeadActions(id: string) {
       mutationFn: ({ title, kind, due_at, ends_at }: { title: string; kind: TaskKind; due_at: string; ends_at?: string | null }) =>
         write(async () => {
           const l = ownLead(user, id)
+          if (ends_at && ends_at <= due_at) throw new Error('End time must be after the start')
           const task = {
             id: uid(), title, kind, lead_id: id, property_id: l.property_ids[0] ?? null, assigned_to: l.assigned_to ?? user.id,
             due_at, ends_at: ends_at ?? null, status: 'pending' as const, created_by: user.id,
@@ -355,7 +360,7 @@ export function useLeadActions(id: string) {
           ownLead(user, id)
           const t = db.tasks.find(t => t.id === taskId && t.lead_id === id)
           if (!t) throw new Error('Task not found')
-          ok(await supabase.from('tasks').update({ status: 'done' }).eq('id', taskId))
+          saved(await supabase.from('tasks').update({ status: 'done' }).eq('id', taskId).select('id'))
           await logRemote(id, 'follow_up', `Completed: ${t.title}`, user.id)
         }),
     }),

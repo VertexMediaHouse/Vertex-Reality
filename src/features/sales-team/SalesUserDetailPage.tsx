@@ -25,7 +25,7 @@ import {
 } from '../../components/ui'
 import { useSession } from '../../lib/session'
 import { relative, dateTime } from '../../lib/format'
-import { stagesOf } from '../../lib/stages'
+import { pipelines, stagesOf } from '../../lib/stages'
 import { db } from '../../lib/db'
 import { ActivityTimeline } from '../leads/ActivityTimeline'
 import { useSalesUserDetail } from './api'
@@ -75,8 +75,8 @@ export function SalesUserDetailPage() {
   const nextTask = new Map<string, Task>()
   for (const t of pendingTasks) if (t.lead_id && !nextTask.has(t.lead_id)) nextTask.set(t.lead_id, t)
 
-  // Stages breakdown for the first pipeline
-  const stages = stagesOf('pl-1')
+  // Stages breakdown across every pipeline
+  const stages = pipelines().flatMap(p => stagesOf(p.id))
   const stageCounts = Object.fromEntries(stages.map(s => [s.id, leads.filter(l => l.status === s.id).length]))
 
   const handleViewAs = () => {
@@ -319,7 +319,7 @@ export function SalesUserDetailPage() {
                     const c = l ? db.contacts.find(con => con.id === l.contact_id) : null
                     return {
                       ...a,
-                      actor: a.actor_id === user.id ? user.full_name : 'Admin',
+                      actor: a.actor_id ? db.profiles.find(p => p.id === a.actor_id)?.full_name ?? 'Team member' : 'Website',
                       lead: { id: a.lead_id, name: c?.name || 'Lead' },
                     }
                   })}

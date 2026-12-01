@@ -130,6 +130,13 @@ export function overlappingIds(tasks: Pick<Task, 'id' | 'assigned_to' | 'due_at'
   return hit
 }
 
+/** When a won lead was won: later edits move updated_at but not won_at. */
+export const wonAt = (l: Pick<Lead, 'won_at' | 'updated_at'>) => l.won_at ?? l.updated_at
+
+/** The hand-entered tally, or 0 when it was entered in an earlier period. */
+export const manualThisPeriod = (g: Pick<Goal, 'period' | 'manual'> & { updated_at?: string }, now = new Date()) =>
+  g.updated_at && Date.parse(g.updated_at) < periodRange(g.period, now).start.getTime() ? 0 : g.manual ?? 0
+
 /** Start (inclusive) and end (exclusive) of the week, month or year currently in progress. */
 export function periodRange(period: GoalPeriod, now = new Date()) {
   const start = new Date(now)
@@ -146,17 +153,16 @@ export function periodRange(period: GoalPeriod, now = new Date()) {
 
 /**
  * What has actually happened against a goal inside the period in progress.
- * ponytail: a won lead is dated by `updated_at`, since the stage change is its last write.
- * Add a `won_at` column if a lead can be edited after closing.
+ * A hand-entered tally belongs to the period it was entered in, so it lapses at rollover.
  */
-export function goalProgress(t: Tables, goal: Pick<Goal, 'period' | 'metric' | 'manual'>, now = new Date()) {
+export function goalProgress(t: Tables, goal: Pick<Goal, 'period' | 'metric' | 'manual'> & { updated_at?: string }, now = new Date()) {
   const { start, end } = periodRange(goal.period, now)
   const within = (iso: string) => { const d = Date.parse(iso); return d >= start.getTime() && d < end.getTime() }
-  const manual = goal.manual ?? 0
+  const manual = manualThisPeriod(goal, now)
   // Visits still ahead of us in the period, so the number is a pipeline and not a result.
   if (goal.metric === 'potential_visits') return manual + t.tasks.filter(k => k.kind === 'site_visit' && k.status === 'pending' && within(k.due_at)).length
   if (goal.metric === 'builder_meetings') return manual + t.tasks.filter(k => k.kind === 'meeting' && k.status !== 'cancelled' && within(k.due_at)).length
-  if (goal.metric === 'revenue') return manual + t.leads.filter(l => isWon(l) && within(l.updated_at)).reduce((v, l) => v + (l.budget_max ?? l.budget_min ?? 0), 0)
+  if (goal.metric === 'revenue') return manual + t.leads.filter(l => isWon(l) && within(wonAt(l))).reduce((v, l) => v + (l.budget_max ?? l.budget_min ?? 0), 0)
   return manual + t.tasks.filter(k => k.kind === 'site_visit' && k.status === 'done' && within(k.due_at)).length
 }
 

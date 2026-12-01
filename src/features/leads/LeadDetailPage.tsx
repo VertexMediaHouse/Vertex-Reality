@@ -1,19 +1,18 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useBase, useUser } from '../../lib/session'
-import { Activity as ActivityIcon, Building2, CalendarPlus, Check, CheckCircle2, Clock, Hash, Home, Mail, MapPin, MessageCircle, MessageSquare, Phone, PhoneCall, Plus, Sparkles, StickyNote, Trash2, UserCheck, Users, Wallet, X, XCircle } from 'lucide-react'
+import { Activity as ActivityIcon, Building2, CalendarPlus, Pencil, Check, CheckCircle2, Clock, Hash, Home, Mail, MapPin, MessageCircle, MessageSquare, Phone, PhoneCall, Plus, Sparkles, StickyNote, Trash2, UserCheck, Users, Wallet, X, XCircle } from 'lucide-react'
 import { Avatar, Badge, Button, buttonCls, StageChip, StageIcon, Card, CardHeader, Empty, ErrorText, Field, HeaderLink, inlineInputCls, inputCls, Loading, Modal, PageHeader } from '../../components/ui'
 import { isLost, isManager, wonOf } from '../../lib/rules'
 import { LEAD_TYPES, LEAD_TYPE_LABEL, NEXT_ACTIONS, SOURCE_LABEL, TASK_KIND_LABEL, TIMED_KINDS } from '../../lib/labels'
 import { stagesOf } from '../../lib/stages'
 import { budget, dateTime, prettyPhone, relative, toLocalInput, waLink } from '../../lib/format'
-import { QUICK_DUE } from '../sales/SalesTaskModal'
 import type { ActivityType, LeadType, Task, TaskKind } from '../../lib/types'
 import { interestOf, useDeleteLead, useLead, useLeadActions } from './api'
 import { ActivityTimeline } from './ActivityTimeline'
 import { DocumentsPanel } from '../documents/DocumentParts'
 import { useProperties } from '../properties/api'
-import { TaskModal } from '../tasks/TaskModal'
+import { QUICK_DUE, TaskModal } from '../tasks/TaskModal'
 import { LeadAssignmentModal } from './LeadAssignmentModal'
 import { db } from '../../lib/db'
 import { supabase } from '../../lib/supabase'
@@ -44,6 +43,7 @@ export function LeadDetailPage() {
   const [mode, setMode] = useState<Mode | null>(null)
   const [rescheduling, setRescheduling] = useState<Task | null>(null)
   const [assignOpen, setAssignOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   if (isLoading) return <Loading />
   if (!lead) return <Card><Empty icon={Users}>This lead doesn't exist. <Link to={`${root}/leads`} className="font-semibold text-slate-900 underline">Back to leads</Link></Empty></Card>
@@ -65,7 +65,7 @@ export function LeadDetailPage() {
               variant="secondary"
               onClick={() => {
                 if (confirm(`Are you sure you want to remove lead "${lead.contact.name}"?`)) {
-                  del.mutate(lead.id, { onSuccess: () => nav(`${root}/leads`) })
+                  del.mutate(lead.id, { onSuccess: () => nav(`${root}/leads`), onError: e => alert(e.message) })
                 }
               }}
               className="text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-200"
@@ -108,7 +108,10 @@ export function LeadDetailPage() {
         <div className="space-y-4">
           <Card className="overflow-hidden">
             <div className="p-5">
-              <Avatar name={lead.contact.name} size="lg" />
+              <div className="flex items-start justify-between">
+                <Avatar name={lead.contact.name} size="lg" />
+                <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50"><Pencil className="size-3.5" /> Edit details</button>
+              </div>
               <h2 className="mt-3 text-lg font-semibold text-slate-900">{lead.contact.name}</h2>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 <StageChip status={lead.status} />
@@ -179,21 +182,22 @@ export function LeadDetailPage() {
                 <Row icon={UserCheck} label="Assigned to">
                   <div className="flex items-center justify-between">
                     <span>{db.profiles.find(p => p.id === lead.assigned_to)?.full_name ?? 'Unassigned'}</span>
-                    <button
+                    {isManager(user) && <button
                       type="button"
                       onClick={() => setAssignOpen(true)}
                       className="text-xs font-semibold text-blue-600 hover:underline"
                     >
                       {lead.assigned_to ? 'Reassign' : 'Assign'}
-                    </button>
+                    </button>}
                   </div>
                 </Row>
                 <Row icon={Clock} label="Created"><span title={dateTime(lead.created_at)}>{relative(lead.created_at)}</span></Row>
                 {isLost(lead) && <Row icon={XCircle} label="Lost reason">{lead.lost_reason ?? '—'}</Row>}
               </dl>
+              {!editing && <ErrorText error={actions.updateDetails.error} />}
             </div>
           </Card>
-          <PropertiesPanel linked={lead.properties} onSave={ids => actions.setProperties.mutate(ids)} pending={actions.setProperties.isPending} error={actions.setProperties.error} />
+          <PropertiesPanel linkable={isManager(user) && !root} linked={lead.properties} onSave={ids => actions.setProperties.mutate(ids)} pending={actions.setProperties.isPending} error={actions.setProperties.error} />
           <DocumentsPanel leadId={lead.id} />
           <AssignmentHistoryPanel leadId={lead.id} activities={lead.activities} />
         </div>
@@ -208,6 +212,9 @@ export function LeadDetailPage() {
       <TaskModal open={!!rescheduling} onClose={() => setRescheduling(null)} task={rescheduling} />
       <Modal open={!!mode} onClose={() => setMode(null)} title={mode ? TITLES[mode] : ''}>
         {mode && <LogForm mode={mode} lostStatus={`${lead.pipeline_id}-lost`} actions={actions} onDone={() => setMode(null)} />}
+      </Modal>
+      <Modal open={editing} onClose={() => setEditing(false)} title="Edit lead details">
+        {editing && <EditDetailsForm lead={lead} actions={actions} onDone={() => setEditing(false)} />}
       </Modal>
       {assignOpen && (
         <LeadAssignmentModal
@@ -239,10 +246,11 @@ function FollowUpPanel({ lead, actions, onReschedule }: { lead: NonNullable<Retu
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     const s = (k: string) => String(f.get(k) ?? '').trim()
+    const form = e.currentTarget // React clears e.currentTarget once the handler returns
     const due_at = new Date(s('due_at')).toISOString()
     actions.followUp.mutate(
       { title: s('title') || `${TASK_KIND_LABEL[kind]} ${lead.contact.name}`, kind, due_at, ends_at: timed && s('ends_at') ? new Date(s('ends_at')).toISOString() : null },
-      { onSuccess: () => e.currentTarget?.reset?.() },
+      { onSuccess: () => form.reset() },
     )
   }
 
@@ -284,6 +292,7 @@ function FollowUpPanel({ lead, actions, onReschedule }: { lead: NonNullable<Retu
                   </li>
                 )
               })}
+              <ErrorText error={actions.completeTask.error} />
             </ul>
           ) : (
             <div className="rounded-lg bg-amber-50 p-3 ring-1 ring-amber-200">
@@ -329,7 +338,7 @@ function FollowUpPanel({ lead, actions, onReschedule }: { lead: NonNullable<Retu
 }
 
 /** Every property this buyer has been shown. Most people look at more than one. */
-function PropertiesPanel({ linked, onSave, pending, error }: { linked: { id: string; title: string; locality: string }[]; onSave: (ids: string[]) => void; pending: boolean; error: unknown }) {
+function PropertiesPanel({ linkable, linked, onSave, pending, error }: { linkable: boolean; linked: { id: string; title: string; locality: string }[]; onSave: (ids: string[]) => void; pending: boolean; error: unknown }) {
   const { data: all = [] } = useProperties()
   const [adding, setAdding] = useState('')
   const ids = linked.map(p => p.id)
@@ -342,10 +351,17 @@ function PropertiesPanel({ linked, onSave, pending, error }: { linked: { id: str
         <ul className="divide-y divide-slate-100">
           {linked.map(p => (
             <li key={p.id} className="flex items-center gap-2 px-5 py-2.5">
-              <Link to={`/properties/${p.id}`} className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-slate-900 hover:underline">{p.title}</span>
-                <span className="text-xs text-slate-500">{p.locality}</span>
-              </Link>
+              {linkable ? (
+                <Link to={`/properties/${p.id}`} className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-slate-900 hover:underline">{p.title}</span>
+                  <span className="text-xs text-slate-500">{p.locality}</span>
+                </Link>
+              ) : (
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-slate-900">{p.title}</span>
+                  <span className="text-xs text-slate-500">{p.locality}</span>
+                </span>
+              )}
               <button type="button" disabled={pending} onClick={() => onSave(ids.filter(i => i !== p.id))} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600 disabled:opacity-40" aria-label={`Unlink ${p.title}`}>
                 <X className="size-4" />
               </button>
@@ -370,6 +386,12 @@ function PropertiesPanel({ linked, onSave, pending, error }: { linked: { id: str
 /** One free-text field for this lead, saved as typed. Not the activity log. */
 function NotesPanel({ value, onSave, pending, saved }: { value: string; onSave: (v: string) => void; pending: boolean; saved: boolean }) {
   const [draft, setDraft] = useState(value)
+  // Notes saved elsewhere (another tab, a teammate) replace the draft unless you have typed over it.
+  const prev = useRef(value)
+  useEffect(() => {
+    setDraft(d => (d === prev.current ? value : d))
+    prev.current = value
+  }, [value])
   const dirty = draft !== value
   return (
     <Card>
@@ -462,6 +484,37 @@ function LogForm({ mode, actions, lostStatus, onDone }: { mode: Mode; actions: R
         <ErrorText error={m.error} />
         <Button variant="secondary" onClick={onDone}>Cancel</Button>
         <Button type="submit" variant={mode === 'lost' ? 'danger' : 'primary'} disabled={m.isPending}>{mode === 'lost' ? 'Mark lost' : 'Save'}</Button>
+      </div>
+    </form>
+  )
+}
+
+/** Contact and requirement fields the side card shows read-only. */
+function EditDetailsForm({ lead, actions, onDone }: { lead: NonNullable<ReturnType<typeof useLead>['data']>; actions: ReturnType<typeof useLeadActions>; onDone: () => void }) {
+  const cr = (n: number | null) => (n ? String(+(n / 1e7).toFixed(4)) : '')
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    const s = (k: string) => String(f.get(k) ?? '').trim()
+    const money = (k: string) => (s(k) ? Math.round(Number(s(k)) * 1e7) : null)
+    actions.updateDetails.mutate(
+      { name: s('name'), phone: s('phone'), email: s('email') || null, city: s('city') || null, property_interest: s('property_interest') || null, budget_min: money('budget_min'), budget_max: money('budget_max') },
+      { onSuccess: onDone },
+    )
+  }
+  return (
+    <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+      <Field label="Full name *"><input name="name" required defaultValue={lead.contact.name} className={inputCls} /></Field>
+      <Field label="Mobile *"><input name="phone" required inputMode="tel" defaultValue={lead.contact.phone} className={inputCls} /></Field>
+      <Field label="Email"><input name="email" type="email" defaultValue={lead.contact.email ?? ''} className={inputCls} /></Field>
+      <Field label="City"><input name="city" defaultValue={lead.city ?? ''} className={inputCls} /></Field>
+      <Field label="Looking for" className="sm:col-span-2"><input name="property_interest" defaultValue={lead.property_interest ?? ''} className={inputCls} /></Field>
+      <Field label="Budget from (₹ Cr)"><input name="budget_min" type="number" min="0" step="any" defaultValue={cr(lead.budget_min)} className={inputCls} /></Field>
+      <Field label="Budget to (₹ Cr)"><input name="budget_max" type="number" min="0" step="any" defaultValue={cr(lead.budget_max)} className={inputCls} /></Field>
+      <div className="flex items-center justify-end gap-3 sm:col-span-2">
+        <ErrorText error={actions.updateDetails.error} />
+        <Button variant="secondary" onClick={onDone}>Cancel</Button>
+        <Button type="submit" disabled={actions.updateDetails.isPending}>Save</Button>
       </div>
     </form>
   )

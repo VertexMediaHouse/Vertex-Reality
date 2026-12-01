@@ -97,5 +97,8 @@ assert.equal(goalProgress(g, { period: 'monthly', metric: 'site_visits' }, now),
 assert.equal(goalProgress(g, { period: 'monthly', metric: 'potential_visits' }, now), 1, 'only visits still ahead count')
 assert.equal(goalProgress(g, { period: 'monthly', metric: 'builder_meetings' }, now), 1)
 assert.equal(goalProgress(g, { period: 'monthly', metric: 'site_visits', manual: 4 }, now), 5, 'manual entries add on top')
+g.leads[0] = { ...g.leads[0], won_at: new Date(now.getTime() - 400 * 86400e3).toISOString() }
+assert.equal(goalProgress(g, { period: 'yearly', metric: 'revenue' }, now), 0, 'editing an old win does not book it again')
+assert.equal(goalProgress(g, { period: 'monthly', metric: 'site_visits', manual: 4, updated_at: '2020-01-01T00:00:00Z' }, now), 1, 'a tally from an earlier period lapses')
 
 console.log('rules ok')

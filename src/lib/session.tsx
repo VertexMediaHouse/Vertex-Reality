@@ -1,6 +1,6 @@
 // Real Supabase Auth. The signed-in user is their `profiles` row, which the on_auth_user_created
 // trigger creates on sign-up (the first account becomes the owner).
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router'
 import { supabase } from './supabase'
@@ -36,6 +36,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // The mirror has to be filled before the first render: the public pages and stages.ts read `db`
   // synchronously, with no hook to suspend on.
   const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
+  /** Whose data is in the mirror. A token refresh for the same person does not need a full reload. */
+  const loadedFor = useRef<string | null | undefined>(undefined)
   const [profiles, setProfiles] = useState<Profile[]>(db.profiles)
   const qc = useQueryClient()
   const { pathname } = useLocation()
@@ -44,8 +47,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let live = true
     const sync = async (id: string | null) => {
       // A failed refresh (project unreachable) must not leave the app stuck on a blank screen.
-      await refresh().catch(e => console.error('Supabase load failed:', e))
+      const failure = await refresh().then(() => null, e => e as Error)
+      if (failure) console.error('Supabase load failed:', failure)
+      if (!id) {
+        // Visitors get listings without internal specs (brokerage). Until that migration runs, the table read above stands.
+        const pub = await supabase.rpc('public_properties')
+        if (!pub.error && Array.isArray(pub.data)) db.properties = pub.data
+      }
       if (!live) return
+      loadedFor.current = failure ? undefined : id
+      // Signed in but nothing loaded is a connection problem, not a blocked account.
+      setFailed(!!id && !!failure && !db.profiles.length)
       setProfiles([...db.profiles])
       setUserId(id)
       if (!id) clearImpersonation()
@@ -59,7 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     })
     // Fires INITIAL_SESSION on subscribe, signed in or not, so this does the first load too.
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) void sync(session.user.id)
+      if (session?.user) { if (loadedFor.current !== session.user.id) void sync(session.user.id) }
       else { qc.clear(); void sync(null) }
     })
     return () => { live = false; sub.subscription.unsubscribe() }
@@ -68,9 +80,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Leads arrive from outside this tab (public form), so re-pull the mirror whenever the tab regains focus.
   useEffect(() => {
     const onFocus = () => {
-      if (document.visibilityState !== 'visible') return
-      refresh().then(() => { setProfiles([...db.profiles]); void qc.invalidateQueries() }).catch(() => {})
+      // Switching tabs fires both events at once; one reload is enough.
+      if (document.visibilityState !== 'visible' || Date.now() - last < 5000) return
+      last = Date.now()
+      refresh().catch(() => {}).then(() => { setProfiles([...db.profiles]); void qc.invalidateQueries() })
     }
+    let last = 0
     document.addEventListener('visibilitychange', onFocus)
     window.addEventListener('focus', onFocus)
     return () => { document.removeEventListener('visibilitychange', onFocus); window.removeEventListener('focus', onFocus) }
@@ -121,7 +136,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void supabase.auth.signOut()
   }
 
-  if (!ready) return null
+  if (!ready) return <p role="status" className="p-10 text-center text-sm text-slate-500">Loading…</p>
+  if (failed)
+    return (
+      <div role="alert" className="p-10 text-center text-sm text-slate-600">
+        <p>Could not load your data. Check your connection and try again.</p>
+        <button type="button" onClick={() => location.reload()} className="mt-3 font-semibold text-slate-900 underline">Try again</button>
+      </div>
+    )
 
   return (
     <SessionCtx.Provider

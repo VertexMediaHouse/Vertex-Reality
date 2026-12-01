@@ -20,8 +20,8 @@ import {
 } from '../../components/ui'
 import { useUser } from '../../lib/session'
 import { db } from '../../lib/db'
-import { dateTime, prettyPhone, relative } from '../../lib/format'
-import { stagesOf } from '../../lib/stages'
+import { dateTime, prettyPhone, relative, toLocalInput } from '../../lib/format'
+import { pipelines, stagesOf } from '../../lib/stages'
 import { isOpen } from '../../lib/rules'
 import { TASK_KIND_LABEL } from '../../lib/labels'
 import { useLeads } from '../leads/api'
@@ -34,7 +34,9 @@ export function SalesDashboardPage() {
   useLeads()
   useTasks()
   const today = new Date()
-  const todayStr = today.toISOString().slice(0, 10)
+  // Local calendar day, not UTC: before 5:30 am IST the UTC date is still yesterday.
+  const day = (iso: string) => toLocalInput(new Date(iso)).slice(0, 10)
+  const todayStr = day(today.toISOString())
 
   // Strict scoping: only own data
   const myLeads = db.leads.filter(l => l.assigned_to === user.id)
@@ -43,9 +45,9 @@ export function SalesDashboardPage() {
   // KPI Calculations
   const assignedLeadsCount = myLeads.length
   const openLeads = myLeads.filter(isOpen).length
-  const newLeadsToday = myLeads.filter(l => l.created_at.slice(0, 10) === todayStr).length
+  const newLeadsToday = myLeads.filter(l => day(l.assigned_at ?? l.created_at) === todayStr).length
   const followUpsDueToday = myTasks.filter(
-    t => t.status === 'pending' && t.due_at.slice(0, 10) === todayStr,
+    t => t.status === 'pending' && day(t.due_at) === todayStr,
   ).length
   const overdueTasks = myTasks.filter(isOverdue)
   const pendingLeadIds = new Set(myTasks.filter(t => t.status === 'pending').map(t => t.lead_id))
@@ -56,7 +58,7 @@ export function SalesDashboardPage() {
     : 0
 
   // Pipeline breakdown
-  const stages = stagesOf('pl-1')
+  const stages = pipelines().flatMap(p => stagesOf(p.id))
   const stageCounts = Object.fromEntries(
     stages.map(s => [s.id, myLeads.filter(l => l.status === s.id).length]),
   )
@@ -65,13 +67,13 @@ export function SalesDashboardPage() {
   const focusTasks = [
     ...overdueTasks.sort((a, b) => a.due_at.localeCompare(b.due_at)),
     ...myTasks
-      .filter(t => t.status === 'pending' && t.due_at.slice(0, 10) === todayStr && !isOverdue(t))
+      .filter(t => t.status === 'pending' && day(t.due_at) === todayStr && !isOverdue(t))
       .sort((a, b) => a.due_at.localeCompare(b.due_at)),
   ].slice(0, 6)
 
   // Upcoming tasks
   const upcomingTasks = myTasks
-    .filter(t => t.status === 'pending' && t.due_at.slice(0, 10) > todayStr)
+    .filter(t => t.status === 'pending' && day(t.due_at) > todayStr)
     .sort((a, b) => a.due_at.localeCompare(b.due_at))
     .slice(0, 5)
 

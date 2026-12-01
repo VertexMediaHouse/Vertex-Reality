@@ -8,9 +8,9 @@ type ShareFormModalProps = {
 }
 
 const PERKS = [
-  { icon: Zap, title: 'Instant capture', text: 'Every submission lands in Leads in real time.' },
+  { icon: Zap, title: 'Instant capture', text: 'Every submission lands in Leads straight away.' },
   { icon: ShieldCheck, title: 'No duplicates', text: 'Repeat enquiries merge by phone number.' },
-  { icon: UserPlus, title: 'Auto-assigned', text: 'New leads go straight to the pipeline.' },
+  { icon: UserPlus, title: 'Into the pipeline', text: 'New leads land on the first stage, ready to assign.' },
 ]
 
 export function ShareFormModal({ open, onClose }: ShareFormModalProps) {

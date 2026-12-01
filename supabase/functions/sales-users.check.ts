@@ -17,7 +17,7 @@ let writes: string[] = []
 globalThis.fetch = async (input, init) => {
   const { pathname, search } = new URL(input instanceof Request ? input.url : input)
   const method = init?.method ?? 'GET'
-  if (method !== 'GET') writes.push(`${method} ${pathname}`)
+  if (method !== 'GET') writes.push(`${method} ${pathname}${pathname === '/rest/v1/leads' ? search : ''}`)
   if (pathname === '/auth/v1/user') return Response.json({ id: ID })
   if (pathname === '/auth/v1/admin/users' && method === 'GET') return Response.json({ users: [{ id: ID, email: 'o@x' }] })
   if (pathname.startsWith('/auth/v1/admin/users')) return Response.json({ id: ID })
@@ -58,9 +58,11 @@ assert.equal((await call('POST', '', { name: 'S' })).status, 400)
 assert.equal((await call('POST', '', { name: 'S', email: 's@x', password: 'p' })).status, 201)
 assert.deepEqual(writes, ['POST /auth/v1/admin/users', 'PATCH /rest/v1/profiles'])
 
-// Deactivating also bans the login and frees the leads.
+// Deactivating also bans the login, frees the open leads only and hands pending tasks to the caller.
 assert.equal((await call('DELETE', `/${ID}`)).status, 200)
-assert.deepEqual(writes, ['PATCH /rest/v1/profiles', `PUT /auth/v1/admin/users/${ID}`, 'PATCH /rest/v1/leads'])
+assert.equal(writes.length, 4)
+assert.deepEqual([writes[0], writes[1], writes[3]], ['PATCH /rest/v1/profiles', `PUT /auth/v1/admin/users/${ID}`, 'PATCH /rest/v1/tasks'])
+assert.equal(decodeURIComponent(writes[2]), `PATCH /rest/v1/leads?assigned_to=eq.${ID}&status=not.like.%-won&status=not.like.%-lost`)
 
 // Managers cannot be edited through this endpoint.
 targetRole = 'owner'

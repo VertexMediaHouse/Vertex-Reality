@@ -234,16 +234,16 @@ function PropertyForm({ initial }: { initial: Property | null }) {
               </Only>
               <Field label={commercial ? 'Project / building' : 'Project / society'}><input name="project" defaultValue={initial?.project} className={inputCls} /></Field>
               <Field label="Configuration"><input name="config" defaultValue={initial?.config} className={inputCls} placeholder={commercial ? (land ? 'Corner commercial plot' : 'Full office floor') : '4 BHK Penthouse'} /></Field>
-              <Field label="Price (₹ Cr)" hint={Number(price) > 0 ? inr(Number(price) * 1e7) : undefined}><input type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} className={inputCls} /></Field>
+              <Field label="Price (₹ Cr)" hint={Number(price) > 0 ? inr(Number(price) * 1e7) : undefined}><input type="number" min="0" step="any" value={price} onChange={e => setPrice(e.target.value)} className={inputCls} /></Field>
               <Field label="Area unit">
                 <select value={areaUnit} onChange={e => setAreaUnit(e.target.value)} className={inputCls}>
                   <option value="sq ft">Sq. feet</option>
                   <option value="sq yd">Sq. yards</option>
                 </select>
               </Field>
-              <Field label={`${land ? 'Plot' : 'Carpet'} area (${areaUnit})`}><input name="area_sqft" type="number" min="0" defaultValue={initial?.area_sqft} className={inputCls} /></Field>
-              <Only when={!commercial}><Field label={`Built-up area (${areaUnit})`}><input name="builtup" type="number" min="0" defaultValue={spNum('Built-up area')} className={inputCls} /></Field></Only>
-              <Only when={!land}><Field label={`Super built-up area (${areaUnit})`}><input name="super_builtup" type="number" min="0" defaultValue={spNum('Super built-up area')} className={inputCls} /></Field></Only>
+              <Field label={`${land ? 'Plot' : 'Carpet'} area (${areaUnit})`}><input name="area_sqft" type="number" min="0" step="any" defaultValue={initial?.area_sqft} className={inputCls} /></Field>
+              <Only when={!commercial}><Field label={`Built-up area (${areaUnit})`}><input name="builtup" type="number" min="0" step="any" defaultValue={spNum('Built-up area')} className={inputCls} /></Field></Only>
+              <Only when={!land}><Field label={`Super built-up area (${areaUnit})`}><input name="super_builtup" type="number" min="0" step="any" defaultValue={spNum('Super built-up area')} className={inputCls} /></Field></Only>
               <Field label="Locality"><input name="locality" defaultValue={initial?.locality} className={inputCls} placeholder="Shela" /></Field>
               <Field label="City"><input name="city" defaultValue={initial?.city ?? 'Ahmedabad'} className={inputCls} /></Field>
               <div className="space-y-4 rounded-lg bg-slate-50 p-4 sm:col-span-2">

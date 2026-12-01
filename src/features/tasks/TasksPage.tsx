@@ -1,13 +1,13 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
-import { AlertTriangle, CalendarClock, Check, CheckCircle2, CheckSquare, Clock, Plus, Settings2, Trash2 } from 'lucide-react'
-import { Avatar, Badge, Button, Card, CardHeader, Empty, Field, inlineInputCls, inputCls, Loading, Modal, PageHeader, SearchBox } from '../../components/ui'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { AlertTriangle, CalendarClock, Check, CheckCircle2, CheckSquare, Clock, Plus } from 'lucide-react'
+import { Avatar, Badge, Button, Card, CardHeader, Empty, inlineInputCls, Loading, PageHeader, SearchBox } from '../../components/ui'
 import { useBase, useUser } from '../../lib/session'
 import { db } from '../../lib/db'
 import { isManager } from '../../lib/rules'
 import { TASK_KIND_LABEL, TASK_KIND_TONE } from '../../lib/labels'
 import { dateTime } from '../../lib/format'
-import type { Task, TaskKind } from '../../lib/types'
+import type { Task } from '../../lib/types'
 import { isOverdue, useSetTaskStatus, useTasks, type TaskRow } from './api'
 import { TaskModal } from './TaskModal'
 
@@ -317,64 +317,6 @@ function TaskOverview({ counts }: { counts: Record<string, number> }) {
   )
 }
 
-const CUSTOM_TYPES_KEY = 'vertex-reality-custom-task-types'
-function loadCustomTypes(): { key: string; label: string }[] {
-  try { return JSON.parse(localStorage.getItem(CUSTOM_TYPES_KEY) ?? '[]') } catch { return [] }
-}
-function saveCustomTypes(types: { key: string; label: string }[]) {
-  try { localStorage.setItem(CUSTOM_TYPES_KEY, JSON.stringify(types)) } catch {}
-}
-export { loadCustomTypes }
-
-function TaskSettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [types, setTypes] = useState(loadCustomTypes)
-  const [newType, setNewType] = useState('')
-  const add = () => {
-    if (!newType.trim()) return
-    const key = newType.trim().toLowerCase().replace(/\s+/g, '_')
-    const next = [...types, { key, label: newType.trim() }]
-    setTypes(next)
-    saveCustomTypes(next)
-    setNewType('')
-  }
-  const remove = (key: string) => {
-    const next = types.filter(t => t.key !== key)
-    setTypes(next)
-    saveCustomTypes(next)
-  }
-  return (
-    <Modal open={open} onClose={onClose} title="Task settings">
-      <div className="space-y-4">
-        <div>
-          <p className="mb-2 text-xs font-semibold text-slate-500 uppercase">Built-in types</p>
-          <div className="flex flex-wrap gap-1.5">
-            {Object.entries(TASK_KIND_LABEL).map(([k, l]) => <Badge key={k} tone={TASK_KIND_TONE[k as TaskKind]}>{l}</Badge>)}
-          </div>
-        </div>
-        <div>
-          <p className="mb-2 text-xs font-semibold text-slate-500 uppercase">Custom types</p>
-          {types.length ? (
-            <ul className="space-y-1.5">
-              {types.map(t => (
-                <li key={t.key} className="flex items-center gap-2">
-                  <Badge tone="slate">{t.label}</Badge>
-                  <button type="button" onClick={() => remove(t.key)} className="text-slate-400 hover:text-red-600"><Trash2 className="size-3.5" /></button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="text-xs text-slate-400">None yet.</p>}
-        </div>
-        <Field label="Add custom type">
-          <div className="flex gap-2">
-            <input value={newType} onChange={e => setNewType(e.target.value)} onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), add())} className={inputCls} placeholder="e.g. Document pickup" />
-            <Button variant="secondary" onClick={add}>Add</Button>
-          </div>
-        </Field>
-      </div>
-    </Modal>
-  )
-}
-
 export function TasksPage() {
   const { data } = useTasks()
   const setStatus = useSetTaskStatus()
@@ -382,7 +324,11 @@ export function TasksPage() {
   const [q, setQ] = useState('')
   const [rep, setRep] = useState('')
   const [editing, setEditing] = useState<Task | null | 'new'>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  // Dashboard cards link here with ?filter=today|overdue: bring that column into view.
+  const [params] = useSearchParams()
+  const focus = { today: 'pending', overdue: 'overdue' }[params.get('filter') ?? '']
+  const loaded = !!data
+  useEffect(() => { if (loaded && focus) scrollToTaskColumn(focus) }, [loaded, focus])
   if (!data) return <Loading />
 
   const manager = isManager(user)
@@ -406,7 +352,6 @@ export function TasksPage() {
               {owners.map(p => <option key={p.id} value={p.id}>{p.full_name}{p.id === user.id ? ' (me)' : ''}</option>)}
             </select>
           )}
-          <Button variant="secondary" onClick={() => setSettingsOpen(true)}><Settings2 className="size-4 text-slate-500" /> Settings</Button>
           <Button onClick={() => setEditing('new')}><Plus className="size-4" /> New task</Button>
         </>}
       />
@@ -440,7 +385,6 @@ export function TasksPage() {
 
       {setStatus.error && <p role="alert" className="mt-4 text-sm font-medium text-red-600">{(setStatus.error as Error).message}</p>}
       <TaskModal open={!!editing} onClose={() => setEditing(null)} task={editing === 'new' ? null : editing} />
-      <TaskSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </>
   )
 }

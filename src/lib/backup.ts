@@ -173,6 +173,7 @@ async function applyRestore(tables: Partial<Tables>, userId: string) {
     if (name === 'profiles' || !Array.isArray(rows)) continue
     for (const r of rows) for (const f of PERSON_FIELDS) if (r[f] != null) r[f] = remap(r[f])
   }
+  await takeBackup() // what is about to be replaced; if this browser can't store it, the restore stops here
   await replaceAll(tables)
   location.reload()
 }
@@ -205,13 +206,6 @@ export async function restoreBackup(file: File, userId: string) {
       }
     }
 
-    // Fill any missing tables with current data to prevent crash
-    for (const t of TABLES) {
-      if (!Array.isArray(tables[t])) {
-        tables[t] = (db[t] ?? []) as never
-      }
-    }
-
     if (!(tables.pipelines as unknown[])?.length && !(tables.leads as unknown[])?.length && !(tables.properties as unknown[])?.length) {
       throw new Error('This spreadsheet has no recognized CRM sheets (e.g. leads, properties, contacts).')
     }
@@ -237,14 +231,16 @@ export async function restoreBackup(file: File, userId: string) {
 
     // Detect which table this CSV belongs to by filename or columns
     const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '').toLowerCase()
-    const targetTable = TABLES.find(t => nameWithoutExt.includes(t.toLowerCase()))
+    // Longest match first: "lead_activities.csv" must not be read as "leads".
+    const targetTable = [...TABLES].sort((a, b) => b.length - a.length).find(t => t !== 'profiles' && nameWithoutExt.includes(t))
 
     if (!targetTable) {
       throw new Error(`Cannot detect which table this CSV belongs to. Please name the file after the table (e.g. leads.csv, properties.csv, contacts.csv).`)
     }
 
-    const tables: Tables = { ...db, [targetTable]: parsedRows }
-    return applyRestore(tables, userId)
+    // Only this table is replaced. An empty file would otherwise wipe it.
+    if (!parsedRows.length) throw new Error('That CSV file has no rows in it.')
+    return applyRestore({ [targetTable]: parsedRows } as Partial<Tables>, userId)
   }
 
   // Otherwise handle JSON backup

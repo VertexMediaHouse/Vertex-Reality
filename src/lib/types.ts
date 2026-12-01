@@ -67,6 +67,8 @@ export interface Lead {
   /** Free-text scratchpad for this lead, saved as typed. Separate from the activity log. */
   notes: string
   lost_reason: string | null; created_at: string; updated_at: string
+  /** Set by the database when the lead reaches a Won stage. */
+  won_at?: string | null
 }
 
 export interface LeadActivity {

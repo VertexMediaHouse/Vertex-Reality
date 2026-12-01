@@ -16,6 +16,7 @@ import { Brand } from '../../components/Layout'
 import { Avatar } from '../../components/ui'
 import { useSession, useUser } from '../../lib/session'
 import { toggleEyeSafe, useEyeSafe } from '../../lib/eyeSafe'
+import { toLocalInput } from '../../lib/format'
 import { db } from '../../lib/db'
 import { isOverdue, useTasks } from '../tasks/api'
 import { useLeads } from '../leads/api'
@@ -210,8 +211,10 @@ export function SalesLayout() {
   const myTasks = db.tasks.filter(t => t.assigned_to === user.id && t.status === 'pending')
   const myOverdueTasks = myTasks.filter(isOverdue)
 
-  const today = new Date().toISOString().slice(0, 10)
-  const unreadAssigned = myLeads.filter(l => l.created_at.slice(0, 10) === today).length
+  // Local calendar day (toISOString is UTC, which is "yesterday" before 5:30 am in India).
+  const day = (iso: string) => toLocalInput(new Date(iso)).slice(0, 10)
+  const today = day(new Date().toISOString())
+  const unreadAssigned = myLeads.filter(l => day(l.assigned_at ?? l.created_at) === today).length
 
   const navItems = [
     { to: '/sales', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -243,7 +246,7 @@ export function SalesLayout() {
           <div className="flex items-center gap-2">
             <Eye className="size-4 animate-pulse" />
             <span>
-              <b>Admin Preview Mode:</b> Viewing as <b>{user.full_name}</b> ({user.email}). All modifications are scoped to this user.
+              <b>Admin Preview Mode:</b> Viewing as <b>{user.full_name}</b> ({user.email}). Anything you change is saved under your own account.
             </span>
           </div>
           <button

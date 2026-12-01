@@ -225,9 +225,9 @@ export function DashboardPage() {
           </>}
         />
         <Kpi
-          to="/tasks"
+          to="/tasks?filter=today"
           label="Tasks today"
-          value={dayTasks.length}
+          value={dayTasks.filter(t => t.status === 'pending').length}
           icon={CheckSquare}
           foot={overdueCount ? <Badge tone="red">{overdueCount} overdue</Badge> : <Badge tone="green">Nothing overdue</Badge>}
         />
@@ -363,11 +363,11 @@ export function DashboardPage() {
             action={<HeaderLink to="/sales-team">Teams</HeaderLink>}
           />
           <div className="divide-y divide-slate-100 p-2">
-            {salesUsers.filter(u => u.active).length === 0 ? (
+            {salesUsers.filter(u => u.active && u.is_sales).length === 0 ? (
               <div className="p-4 text-center text-xs text-slate-400">No active sales representatives.</div>
             ) : (
               [...salesUsers]
-                .filter(u => u.active)
+                .filter(u => u.active && u.is_sales)
                 .sort((a, b) => b.won_deals - a.won_deals || b.conversion_rate - a.conversion_rate)
                 .map((u, rank) => (
                   <div key={u.id} className="flex items-center justify-between p-3 text-xs hover:bg-slate-50 rounded-lg">

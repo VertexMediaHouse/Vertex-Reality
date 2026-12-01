@@ -5,7 +5,9 @@ import { Check, ChevronRight, DatabaseBackup, Eye, Settings } from 'lucide-react
 import { Button, Card, CardHeader, ErrorText, Field, inputCls, PageHeader } from '../../components/ui'
 import { useUser } from '../../lib/session'
 import { toggleEyeSafe, useEyeSafe } from '../../lib/eyeSafe'
-import { db, write } from '../../lib/db'
+import { db, saved as mustSave, write } from '../../lib/db'
+import { supabase } from '../../lib/supabase'
+import { isAdmin } from '../../lib/rules'
 
 const LINKS = [
   { to: '/backup', icon: DatabaseBackup, label: 'Backups', hint: 'Google Sheets sync, snapshots, download and restore' },
@@ -25,12 +27,12 @@ export function SettingsPage() {
     e.preventDefault()
     setError('')
     try {
-      await write(() => {
+      if (!name.trim()) throw new Error('Name is required')
+      const patch = { full_name: name.trim(), phone: phone.trim(), ...(isAdmin(user) && email.trim() ? { email: email.trim() } : {}) }
+      await write(async () => {
+        mustSave(await supabase.from('profiles').update(patch).eq('id', user.id).select('id'))
         const p = db.profiles.find(p => p.id === user.id)
-        if (!p) return
-        p.full_name = name.trim() || p.full_name
-        p.email = email.trim() || p.email
-        p.phone = phone.trim() || p.phone
+        if (p) Object.assign(p, patch)
       })
       await qc.invalidateQueries({ queryKey: ['profiles'] })
       setSaved(true)
@@ -49,7 +51,7 @@ export function SettingsPage() {
           <CardHeader title="Profile" subtitle="Your details across the CRM" />
           <form onSubmit={saveProfile} className="space-y-4 p-5">
             <Field label="Full name"><input value={name} onChange={e => setName(e.target.value)} className={inputCls} /></Field>
-            <Field label="Email" hint="Contact email only. Your sign-in email is changed in Supabase Auth."><input value={email} onChange={e => setEmail(e.target.value)} type="email" className={inputCls} /></Field>
+            <Field label="Email" hint="Contact email only. Your sign-in email is changed in Supabase Auth."><input value={email} onChange={e => setEmail(e.target.value)} type="email" readOnly={!isAdmin(user)} className={inputCls} /></Field>
             <Field label="Mobile"><input value={phone} onChange={e => setPhone(e.target.value)} className={inputCls} /></Field>
             <ErrorText error={error} />
             <Button type="submit">{saved ? <><Check className="size-4" /> Saved</> : 'Save changes'}</Button>

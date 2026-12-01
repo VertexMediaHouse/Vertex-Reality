@@ -32,7 +32,7 @@ export function ShareCatalogueModal({ open, onClose, properties }: ShareCatalogu
   const selectedList = publicProperties.filter(p => selectedIds.has(p.id))
 
   const shareText = selectedList
-    .map(p => `• *${p.title}* (${p.config}, ${p.locality})\n  Price: ₹${(p.price / 1e7).toFixed(2)} Cr\n  Link: ${shareUrl(p.slug)}`)
+    .map(p => `• *${p.title}* (${p.config}, ${p.locality})\n  Price: ${askingPrice(p.price)}\n  Link: ${shareUrl(p.slug)}`)
     .join('\n\n')
 
   const copyCatalogue = async () => {

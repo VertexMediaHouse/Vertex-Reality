@@ -121,7 +121,7 @@ const LeadCard = memo(function LeadCard({ l, dragging, onDrag, base }: { l: Lead
                   e.preventDefault()
                   e.stopPropagation()
                   if (confirm(`Remove lead "${l.contact.name}"?`)) {
-                    del.mutate(l.id)
+                    del.mutate(l.id, { onError: e => alert(e.message) })
                   }
                 }}
                 className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-red-600 transition rounded hover:bg-red-50"
@@ -272,9 +272,10 @@ export function LeadBoard({ leads, pipelineId, limit, onAdd, visibleStages, base
     if (kind === 'lost') {
       const reason = prompt('Why was this lead lost? (Cancel to leave it where it is)')
       if (reason === null) return
+      if (!reason.trim()) return alert('A lost reason is required.')
       setOptimisticStages(prev => ({ ...prev, [id]: status }))
       move.mutate(
-        { id, status, reason: reason.trim() || undefined },
+        { id, status, reason: reason.trim() },
         {
           onError: () => {
             setOptimisticStages(prev => {

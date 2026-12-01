@@ -4,13 +4,26 @@ import { useUser } from '../../lib/session'
 import { db } from '../../lib/db'
 import { isManager } from '../../lib/rules'
 import { TASK_KIND_LABEL, TIMED_KINDS } from '../../lib/labels'
-import { loadCustomTypes } from './TasksPage'
 import { toLocalInput } from '../../lib/format'
 import type { Task, TaskKind, TaskPriority } from '../../lib/types'
 import { useLeads } from '../leads/api'
 import { useProperties } from '../properties/api'
-import { QUICK_DUE } from '../sales/SalesTaskModal'
 import { useDeleteTask, useSaveTask, useSetTaskStatus, type TaskInput } from './api'
+
+const at = (daysAhead: number, hour: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() + daysAhead)
+  d.setHours(hour, 0, 0, 0)
+  return d
+}
+const nextMonday = () => at(((8 - new Date().getDay()) % 7) || 7, 11)
+
+export const QUICK_DUE: { label: string; date: () => Date }[] = [
+  { label: 'In 1 hour', date: () => new Date(Math.ceil((Date.now() + 3600e3) / 900e3) * 900e3) },
+  { label: 'Tomorrow 11 AM', date: () => at(1, 11) },
+  { label: 'In 3 days', date: () => at(3, 11) },
+  { label: 'Next Monday', date: nextMonday },
+]
 
 type Props = { open: boolean; onClose: () => void; task?: Task | null; defaults?: Partial<TaskInput> }
 
@@ -34,6 +47,13 @@ function TaskForm({ task, defaults, onDone }: { task: Task | null; defaults: Par
   const [kind, setKind] = useState<TaskKind>(init.kind ?? 'follow_up')
   const [priority, setPriority] = useState<TaskPriority>(init.priority ?? 'normal')
   const [due, setDue] = useState(() => toLocalInput(init.due_at ? new Date(init.due_at) : (() => { const d = new Date(); d.setHours(d.getHours() + 1, 0, 0, 0); return d })()))
+  const [ends, setEnds] = useState(init.ends_at ? toLocalInput(new Date(init.ends_at)) : '')
+  // Moving the start drags the end along, so a rescheduled visit keeps its length instead of ending before it starts.
+  const moveDue = (v: string) => {
+    const shift = new Date(v).getTime() - new Date(due).getTime()
+    if (ends && Number.isFinite(shift)) setEnds(toLocalInput(new Date(new Date(ends).getTime() + shift)))
+    setDue(v)
+  }
   const timed = TIMED_KINDS.includes(kind)
   const manager = isManager(user)
   const people = db.profiles.filter(p => p.active || p.id === init.assigned_to)
@@ -52,7 +72,7 @@ function TaskForm({ task, defaults, onDone }: { task: Task | null; defaults: Par
           // Editing keeps the current owner; a new task defaults to the lead's rep, then to me.
           assigned_to: s('assigned_to') || init.assigned_to || db.leads.find(l => l.id === lead_id)?.assigned_to || user.id,
           due_at: start.toISOString(),
-          ends_at: timed ? (s('ends_at') ? new Date(s('ends_at')) : new Date(start.getTime() + 3600e3)).toISOString() : null,
+          ends_at: timed ? (ends ? new Date(ends) : new Date(start.getTime() + 3600e3)).toISOString() : null,
           priority, description: s('description'),
         },
       },
@@ -67,7 +87,6 @@ function TaskForm({ task, defaults, onDone }: { task: Task | null; defaults: Par
       <Field label="Type">
         <select value={kind} onChange={e => setKind(e.target.value as TaskKind)} className={inputCls}>
           {Object.entries(TASK_KIND_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          {loadCustomTypes().map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
         </select>
       </Field>
       {manager ? (
@@ -79,14 +98,16 @@ function TaskForm({ task, defaults, onDone }: { task: Task | null; defaults: Par
         </Field>
       ) : <span className="hidden sm:block" />}
       <Field label={timed ? 'Starts' : 'Due'} hint={task ? 'Change to reschedule' : undefined}>
-        <input type="datetime-local" required value={due} onChange={e => setDue(e.target.value)} className={inputCls} />
+        <input type="datetime-local" required value={due} onChange={e => moveDue(e.target.value)} className={inputCls} />
       </Field>
       {timed ? (
         <Field label="Ends" hint="Blocks this slot on the calendar">
           <input
             name="ends_at"
             type="datetime-local"
-            defaultValue={init.ends_at ? toLocalInput(new Date(init.ends_at)) : ''}
+            value={ends}
+            onChange={e => setEnds(e.target.value)}
+            min={due}
             placeholder="1 hour after start"
             className={inputCls}
           />
@@ -94,7 +115,7 @@ function TaskForm({ task, defaults, onDone }: { task: Task | null; defaults: Par
       ) : <span className="hidden sm:block" />}
       <div className="-mt-1 flex flex-wrap gap-1.5 sm:col-span-2">
         {QUICK_DUE.map(q => (
-          <button key={q.label} type="button" onClick={() => setDue(toLocalInput(q.date()))} className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200">
+          <button key={q.label} type="button" onClick={() => moveDue(toLocalInput(q.date()))} className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200">
             {q.label}
           </button>
         ))}

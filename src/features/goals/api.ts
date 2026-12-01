@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { db, ok, respond, write } from '../../lib/db'
 import { supabase } from '../../lib/supabase'
-import { goalProgress, isWon, periodRange } from '../../lib/rules'
+import { goalProgress, isWon, manualThisPeriod, periodRange, wonAt } from '../../lib/rules'
 import type { Goal, GoalMetric, GoalPeriod } from '../../lib/types'
 
 export type GoalRow = Goal & { actual: number }
@@ -29,7 +29,10 @@ export function useSaveGoal() {
           return null
         }
         // (period, metric, user_id) is unique NULLS NOT DISTINCT; these are team targets (user_id null).
-        return ok(await supabase.from('goals').upsert({ period, metric, target, user_id: null }, { onConflict: 'period,metric,user_id' })
+        // Saving bumps updated_at, which would revive last period's hand-entered tally, so zero it if it is stale.
+        const existing = db.goals.find(g => g.period === period && g.metric === metric && !g.user_id)
+        const stale = existing && (existing.manual ?? 0) > 0 && manualThisPeriod(existing) === 0
+        return ok(await supabase.from('goals').upsert({ period, metric, target, user_id: null, ...(stale ? { manual: 0 } : {}) }, { onConflict: 'period,metric,user_id' })
           .select().single()) as Goal
       }),
     onSuccess: () => {
@@ -53,7 +56,7 @@ export function useAddGoalManual() {
         // ponytail: read-modify-write. Two people adding at the same moment lose one entry;
         // move it into a SQL `manual = manual + delta` function if that ever matters.
         return ok(await supabase.from('goals')
-          .update({ manual: Math.max(0, (existing.manual ?? 0) + delta) })
+          .update({ manual: Math.max(0, manualThisPeriod(existing) + delta) })
           .eq('id', existing.id).select().single()) as Goal
       }),
     onSuccess: () => {
@@ -101,7 +104,7 @@ export function usePeriodBreakdown(period: GoalPeriod, now = new Date()) {
       }
 
       const wonLeads = db.leads
-        .filter(l => isWon(l) && within(l.updated_at))
+        .filter(l => isWon(l) && within(wonAt(l)))
         .map(l => {
           const contact = db.contacts.find(c => c.id === l.contact_id)
           const property = l.property_ids[0] ? db.properties.find(p => p.id === l.property_ids[0]) : null
@@ -112,7 +115,7 @@ export function usePeriodBreakdown(period: GoalPeriod, now = new Date()) {
             phone: contact?.phone ?? '',
             propertyTitle: property?.title ?? l.property_interest ?? 'Property',
             revenue,
-            updatedAt: l.updated_at,
+            updatedAt: wonAt(l),
           }
         })
 
