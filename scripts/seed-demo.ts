@@ -27,87 +27,20 @@ const supabase = createClient(url, serviceKey, {
 async function seed() {
   console.log('--- Seeding Sales Demo Data ---')
 
-  // 1. Ensure Admin User
-  const adminEmail = 'siddharth@luxerefy.com'
-  let adminId = ''
-  const { data: users } = await supabase.auth.admin.listUsers()
-  const existingAdmin = users?.users?.find(u => u.email === adminEmail)
-  if (existingAdmin) {
-    adminId = existingAdmin.id
-    console.log(`Found existing Admin (${adminEmail}): ${adminId}`)
-  } else {
-    const { data: newAdmin, error: aErr } = await supabase.auth.admin.createUser({
-      email: adminEmail,
-      password: 'AdminPassword@123',
-      email_confirm: true,
-      user_metadata: { full_name: 'Siddharth Udani', role: 'owner' },
-    })
-    if (aErr) throw aErr
-    adminId = newAdmin.user.id
-    console.log(`Created Admin (${adminEmail}): ${adminId}`)
-  }
-
-  await supabase.from('profiles').upsert({
-    id: adminId,
-    full_name: 'Siddharth Udani',
-    email: adminEmail,
-    phone: '+919825000001',
-    role: 'owner',
-    active: true,
-  })
-
-  // 2. Ensure 2 Sales Users
-  const salesUsers = [
-    {
-      name: 'Priya Sharma',
-      email: 'priya.sales@luxerefy.com',
-      password: 'Password@123',
-      phone: '+919825112233',
-    },
-    {
-      name: 'Rahul Patel',
-      email: 'rahul.sales@luxerefy.com',
-      password: 'Password@123',
-      phone: '+919825445566',
-    },
-  ]
-
-  const salesIds: string[] = []
-  for (const s of salesUsers) {
-    const existing = users?.users?.find(u => u.email === s.email)
-    let sId = ''
-    if (existing) {
-      sId = existing.id
-      console.log(`Found existing Sales Rep (${s.email}): ${sId}`)
-      await supabase.auth.admin.updateUserById(sId, {
-        password: s.password,
-        user_metadata: { full_name: s.name, phone: s.phone, role: 'sales', force_password_change: false },
-      })
-    } else {
-      const { data: newSales, error: sErr } = await supabase.auth.admin.createUser({
-        email: s.email,
-        password: s.password,
-        email_confirm: true,
-        user_metadata: { full_name: s.name, phone: s.phone, role: 'sales', force_password_change: false },
-      })
-      if (sErr) throw sErr
-      sId = newSales.user.id
-      console.log(`Created Sales Rep (${s.email}): ${sId}`)
-    }
-
-    await supabase.from('profiles').upsert({
-      id: sId,
-      full_name: s.name,
-      email: s.email,
-      phone: s.phone,
-      role: 'sales',
-      active: true,
-    })
-    salesIds.push(sId)
-  }
-
-  const priyaId = salesIds[0]
-  const rahulId = salesIds[1]
+  // 1. Use existing accounts: this script never creates logins or sets passwords
+  const { data: people, error: pErr } = await supabase
+    .from('profiles')
+    .select('id, full_name, role')
+    .eq('active', true)
+    .in('role', ['owner', 'sales'])
+    .order('email')
+  if (pErr) throw pErr
+  const owner = people.find(p => p.role === 'owner')
+  const [rep1, rep2] = people.filter(p => p.role === 'sales')
+  if (!owner || !rep1 || !rep2) throw new Error('Needs 1 active owner and 2 active sales users. Create them first.')
+  const adminId = owner.id
+  const priyaId = rep1.id
+  const rahulId = rep2.id
 
   // 3. Ensure Default Pipeline
   const plId = 'pl-1'
@@ -270,7 +203,7 @@ async function seed() {
 
     // Log assignment activity
     if (item.lead.assigned_to) {
-      const repName = item.lead.assigned_to === priyaId ? 'Priya Sharma' : 'Rahul Patel'
+      const repName = item.lead.assigned_to === priyaId ? rep1.full_name : rep2.full_name
       await supabase.from('lead_activities').insert({
         id: crypto.randomUUID(),
         lead_id: leadId,
@@ -359,10 +292,6 @@ async function seed() {
   }
 
   console.log('--- Demo Seed Complete Successfully! ---')
-  console.log('Credentials:')
-  console.log('Admin:       siddharth@luxerefy.com / AdminPassword@123')
-  console.log('Sales Rep 1: priya.sales@luxerefy.com / Password@123')
-  console.log('Sales Rep 2: rahul.sales@luxerefy.com / Password@123')
 }
 
 seed().catch(err => {

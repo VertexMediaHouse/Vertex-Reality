@@ -3,6 +3,8 @@
 // change both together. Lead assignment is the assign_leads() SQL function, not an endpoint.
 // Reads SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from the environment or ../webhooks/config.php.
 
+// Printed warnings would corrupt the JSON (and force a 200). Check the PHP error log instead.
+ini_set('display_errors', '0');
 header('Content-Type: application/json');
 
 $cfg = file_exists(__DIR__ . '/../webhooks/config.php') ? require __DIR__ . '/../webhooks/config.php' : [];
