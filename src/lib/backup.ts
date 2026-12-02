@@ -22,7 +22,7 @@ export interface BackupFile { version: number; taken_at: string; tables: Tables;
 
 export const GOOGLE_SHEET_URL =
   (import.meta.env.VITE_GOOGLE_SHEET_URL as string | undefined) ||
-  'https://docs.google.com/spreadsheets/d/1ujrd3jGs16QELkn1yqR5xM8VTCYcbBaRGiH780UbBFg/edit'
+  'https://docs.google.com/spreadsheets/d/1MXf6L8xwqRumBmlQKJqgKq0m3ImMleylEUf9quLpxgQ/edit?gid=954119180#gid=954119180'
 export const GOOGLE_SCRIPT_WEBAPP_URL =
   (import.meta.env.VITE_GOOGLE_SCRIPT_WEBAPP_URL as string | undefined) ||
   'https://script.google.com/macros/s/AKfycbzSLUCBuAMI5SQQCjvXHqiVNymoi8fLZI2HTBuqrBFIp4wwA36m0r40UHAbj17JV-uJeA/exec'
